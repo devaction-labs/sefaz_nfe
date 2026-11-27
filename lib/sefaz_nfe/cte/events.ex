@@ -33,6 +33,10 @@ defmodule SefazNfe.CTe.Events do
   bytes. The result is 28 characters (the XSD's 20-byte `base64Binary`). The MOC
   adds that SEFAZ has no control over the field: it is the author's own index to
   the proof it keeps. NFePHP only forwards a hash the caller computed.
+
+  A caller that keeps the image elsewhere may compute the hash itself and pass it
+  as `:hash` instead of `:image`: the 28 characters of the Base64 of the 20-byte
+  SHA-1. `valid_hash?/1` is the check the XSD makes (`base64Binary` of length 20).
   """
 
   @cte_ns "http://www.portalfiscal.inf.br/cte"
@@ -99,7 +103,8 @@ defmodule SefazNfe.CTe.Events do
   Event 110180, the comprovante de entrega.
 
   `opts`: `:n_prot` (of the CT-e), `:dh_entrega`, `:n_doc`, `:x_nome`, `:image`
-  (the proof's bytes, hashed here, see the moduledoc) and optionally
+  (the proof's bytes, hashed here, see the moduledoc; or `:hash`, the finished
+  hash, instead of it) and optionally
   `:latitude`, `:longitude`, `:ch_nfes` (the NF-e keys delivered, for a normal
   service) and `:dh_hash` (when the hash was generated; `dhEntrega` by default).
   """
@@ -112,7 +117,7 @@ defmodule SefazNfe.CTe.Events do
         "<nProt>#{opts.n_prot}</nProt><dhEntrega>#{dh_entrega}</dhEntrega>" <>
         "<nDoc>#{escape(opts.n_doc)}</nDoc><xNome>#{escape(opts.x_nome)}</xNome>" <>
         coordinates(opts) <>
-        "<hashEntrega>#{delivery_hash(opts.ch_cte, opts.image)}</hashEntrega>" <>
+        "<hashEntrega>#{evidence_hash(opts)}</hashEntrega>" <>
         "<dhHashEntrega>#{hash_time(opts, dh_entrega)}</dhHashEntrega>" <>
         deliveries(opts) <> "</evCECTe>"
 
@@ -135,8 +140,8 @@ defmodule SefazNfe.CTe.Events do
   `opts`: `:n_prot`, `:dh_tentativa_entrega`, `:tp_motivo` (1 recebedor nao
   encontrado, 2 recusa do recebedor, 3 endereco inexistente, 4 outros) and
   optionally `:n_tentativa` (three digits), `:x_just_motivo` (required with
-  motivo 4), `:latitude`, `:longitude`, `:image` (hashed here; without it the
-  hash group is left out, as the XSD allows), `:dh_hash` and `:ch_nfes`.
+  motivo 4), `:latitude`, `:longitude`, `:image` (hashed here) or `:hash` (the
+  finished hash); with neither, the hash group is left out, as the XSD allows, `:dh_hash` and `:ch_nfes`.
   """
   @spec delivery_failure(map()) :: binary()
   def delivery_failure(opts) do
@@ -155,12 +160,18 @@ defmodule SefazNfe.CTe.Events do
     event(@delivery_failure, detail, opts)
   end
 
-  defp failure_hash(%{image: image} = opts, dh_tentativa) when is_binary(image) do
-    "<hashTentativaEntrega>#{delivery_hash(opts.ch_cte, image)}</hashTentativaEntrega>" <>
-      "<dhHashTentativaEntrega>#{hash_time(opts, dh_tentativa)}</dhHashTentativaEntrega>"
+  defp failure_hash(opts, dh_tentativa) do
+    if is_binary(Map.get(opts, :image)) or is_binary(Map.get(opts, :hash)) do
+      "<hashTentativaEntrega>#{evidence_hash(opts)}</hashTentativaEntrega>" <>
+        "<dhHashTentativaEntrega>#{hash_time(opts, dh_tentativa)}</dhHashTentativaEntrega>"
+    else
+      ""
+    end
   end
 
-  defp failure_hash(_opts, _dh_tentativa), do: ""
+  # `:hash` is the caller's finished hash; otherwise it is computed from `:image`.
+  defp evidence_hash(%{hash: hash}) when is_binary(hash), do: hash
+  defp evidence_hash(opts), do: delivery_hash(opts.ch_cte, opts.image)
 
   @doc "Event 110191, cancelling the delivery failure whose protocol is `:n_prot_ie`."
   @spec cancel_delivery_failure(map()) :: binary()
@@ -180,6 +191,17 @@ defmodule SefazNfe.CTe.Events do
   def delivery_hash(ch_cte, image) when is_binary(ch_cte) and is_binary(image) do
     :sha |> :crypto.hash(ch_cte <> Base.encode64(image)) |> Base.encode64()
   end
+
+  @doc """
+  Whether `hash` is what `hashEntrega` and `hashTentativaEntrega` accept: 28
+  characters of Base64 that decode to 20 bytes (a SHA-1).
+  """
+  @spec valid_hash?(term()) :: boolean()
+  def valid_hash?(hash) when is_binary(hash) and byte_size(hash) == 28 do
+    match?({:ok, <<_::binary-size(20)>>}, Base.decode64(hash))
+  end
+
+  def valid_hash?(_hash), do: false
 
   defp coordinates(opts) do
     optional("latitude", coordinate(Map.get(opts, :latitude))) <>

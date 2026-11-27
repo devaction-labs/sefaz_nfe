@@ -1,7 +1,7 @@
 defmodule SefazNfe.MixProject do
   use Mix.Project
 
-  @version "0.4.3"
+  @version "0.5.0"
   @source_url "https://github.com/devaction-labs/sefaz_nfe"
 
   def project do
@@ -20,7 +20,8 @@ defmodule SefazNfe.MixProject do
           "DistDFe, contingency and telemetry. Does not calculate taxes.",
       package: [
         licenses: ["Apache-2.0"],
-        files: ~w(lib priv/endpoints priv/layouts mix.exs README.md CHANGELOG.md LICENSE),
+        files:
+          ~w(lib priv/endpoints priv/layouts priv/schemas mix.exs README.md CHANGELOG.md LICENSE),
         links: %{"GitHub" => @source_url, "Changelog" => @source_url <> "/blob/main/CHANGELOG.md"}
       ],
       dialyzer: [plt_add_apps: [:mix]],

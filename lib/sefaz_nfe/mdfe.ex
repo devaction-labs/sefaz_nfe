@@ -36,6 +36,7 @@ defmodule SefazNfe.MDFe do
   alias SefazNfe.MDFe.Proc
   alias SefazNfe.MDFe.QRCode
   alias SefazNfe.Result
+  alias SefazNfe.Schema
   alias SefazNfe.Signer
   alias SefazNfe.SOAP.Envelope
   alias SefazNfe.Telemetry
@@ -75,11 +76,14 @@ defmodule SefazNfe.MDFe do
   `SefazNfe.Builder.build_mdfe/2` (exactly one of them); a map that does not
   build is `{:error, {:invalid_mdfe, errors}}`.
 
-  The pipeline is validate, sign `infMDFe`, add `infMDFeSupl` with the QR code
-  (see `SefazNfe.MDFe.QRCode`; a document that has one keeps it), send
-  `base64(gzip(MDFe))` and parse `retMDFe`. There is no `SefazNfe.Schema` step:
-  `:xmerl_xsd` refuses the signed document (`Reference URI="#MDFe..."` is not an
-  `anyURI` to it) and the unsigned one lacks the mandatory `Signature`.
+  The pipeline is sign `infMDFe`, add `infMDFeSupl` with the QR code
+  (see `SefazNfe.MDFe.QRCode`; a document that has one keeps it), validate,
+  send `base64(gzip(MDFe))` and parse `retMDFe`. The validation step is
+  `SefazNfe.Schema` against the bundled `mdfe_v3.00.xsd`, on the signed
+  document (the XSD makes `Signature` mandatory, and `:xmerl_xsd` refuses the
+  signed one, so the bundled schemas are checked with `xmllint`). It is off
+  unless `config :sefaz_nfe, :schemas, ...` is set; a violation is
+  `{:error, {:schema, [line, ...]}}`, before the network.
 
   `tpAmb` against `:environment` is checked before anything is sent, and `<mod>`
   must be 58. `tpEmis` 1 is normal and 2 is off-line contingency (the QR code is
@@ -104,6 +108,7 @@ defmodule SefazNfe.MDFe do
          {:ok, url} <- url(opts, :mdfe_recepcao_sinc),
          {:ok, signed} <- Signer.sign(opts.xml, opts.cert, "infMDFe", "MDFe"),
          {:ok, signed} <- QRCode.put_supl(signed, opts.cert, opts.environment),
+         :ok <- Schema.validate(signed, "mdfe_v3.00.xsd"),
          {:ok, envelope} <- Envelope.wrap(:mdfe_recepcao_sinc, Messages.send_mdfe(signed)),
          {:ok, body} <- call(url, envelope, opts, :mdfe_recepcao_sinc),
          {:ok, result} <- Answer.parse(body, :protocol) do
@@ -250,6 +255,12 @@ defmodule SefazNfe.MDFe do
   Needs `:ch_mdfe`, `:n_prot`, `:tax_id`, `:c_mun_carrega`, `:x_mun_carrega` and
   `:documents`, a non-empty list of
   `%{c_mun_descarga: ..., x_mun_descarga: ..., ch_nfe: ...}`.
+
+  The event carries NF-e only. In `evInclusaoDFeMDFe_v3.00.xsd` (PL_MDFe_300b,
+  NT 2025.001) each `infDoc` is `cMunDescarga`, `xMunDescarga` and `chNFe`: there
+  is no `chCTe`, so a CT-e cannot be added to a MDF-e in transit by this event.
+  A CT-e belongs in `infMunDescarga/infCTe` of the MDF-e itself, which the
+  builder supports. Do not put a CT-e key in `:ch_nfe`: the field is the NF-e's.
   """
   @spec include_dfe(map()) :: {:ok, Result.t()} | {:error, term()}
   def include_dfe(opts) when is_map(opts),

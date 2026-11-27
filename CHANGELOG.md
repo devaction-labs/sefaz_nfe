@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.5.0
+
+### Added
+
+- CT-e `delivery_proof/1` and `delivery_failure/1` accept `:hash`, the delivery
+  hash already computed by the host (28 characters: the Base64 of a 20-byte
+  SHA-1, the XSD's `hashEntrega` / `hashTentativaEntrega`), instead of `:image`.
+  The two are mutually exclusive (`{:error, {:conflicting_keys, [:image, :hash]}}`);
+  a malformed hash is `{:error, :invalid_hash}`; the proof needs one of them.
+  `:image` works as before. `SefazNfe.CTe.Events.valid_hash?/1` is the check.
+- XSD validation for CT-e 4.00 (CT-e, CT-e OS, events) and MDF-e 3.00 (MDF-e,
+  events). The official schemas ship in `priv/schemas` (`cte_4.00`: PL_CTe_400
+  NT 2026.005 RTC SN v1.00; `mdfe_3.00`: PL_MDFe_300b NT 2025.001 v1.04, both from
+  the SVRS DF-e portal). `SefazNfe.Schema.validate/2` routes by file name, so it
+  is the same call as for the NF-e; `validate_bundled/2`, `bundled?/1` and
+  `bundled/0` are new. `config :sefaz_nfe, :schemas, :bundled` turns on only the
+  bundled schemas. `CTe.authorize/1` and `MDFe.authorize/1` validate the signed
+  document (QR code included) before sending whenever validation is enabled
+  (off by default, as for the NF-e) and answer `{:error, {:schema, [line, ...]}}`.
+  The bundled schemas are checked with `xmllint`, which must be on the `PATH`:
+  `:xmerl_xsd` cannot compile the CT-e package nor accept a signed document.
+
+### Changed
+
+- `SefazNfe.Schema` resolves a relative schema directory against the working
+  directory instead of failing with `:enoent`.
+
+### Documented
+
+- MDF-e `include_dfe/1` (event 110115) is NF-e only: `evInclusaoDFeMDFe_v3.00.xsd`
+  has `chNFe` and no `chCTe` in `infDoc`, so there is no CT-e support to add.
+  The new test shows the XSD rejecting a `chCTe`.
+
 ## 0.4.3
 
 ### Added

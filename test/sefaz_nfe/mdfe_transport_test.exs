@@ -963,6 +963,36 @@ defmodule SefazNfe.MDFeTransportTest do
 
   # XSDs ---------------------------------------------------------------------
 
+  describe "authorize/1 with the bundled XSD validation on" do
+    @describetag skip: if(System.find_executable("xmllint"), do: false, else: "xmllint not found")
+
+    setup do
+      Application.put_env(:sefaz_nfe, :schemas, :bundled)
+      on_exit(fn -> Application.delete_env(:sefaz_nfe, :schemas) end)
+    end
+
+    test "a valid MDF-e goes through", %{base: base} do
+      assert {:ok, _result} = MDFe.authorize(Map.put(base, :mdfe, MDFeMap.mdfe()))
+      assert_receive {:posted, _url, _body, _opts}
+    end
+
+    test "an invalid MDF-e is a schema error and is never sent", %{base: base} do
+      broken = String.replace(build().xml, ~r|<nMDF>\d+</nMDF>|, "<nMDF>x</nMDF>")
+
+      assert {:error, {:schema, lines}} = MDFe.authorize(Map.put(base, :xml, broken))
+      assert Enum.any?(lines, &(&1 =~ "nMDF"))
+      refute_receive {:posted, _url, _body, _opts}
+    end
+
+    test "with validation off the same document is sent", %{base: base} do
+      Application.delete_env(:sefaz_nfe, :schemas)
+      broken = String.replace(build().xml, ~r|<nMDF>\d+</nMDF>|, "<nMDF>x</nMDF>")
+
+      MDFe.authorize(Map.put(base, :xml, broken))
+      assert_receive {:posted, _url, _body, _opts}
+    end
+  end
+
   describe "against the real PL_MDFe_300b schemas (xmllint)" do
     @tag skip: @skip_pl
     test "the sent MDF-e, normal and contingency, with its infMDFeSupl", %{base: base} do
