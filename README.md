@@ -1,5 +1,7 @@
 # sefaz_nfe
 
+![sefaz_nfe: SEFAZ communication for NF-e, NFC-e, CT-e, MDF-e and DF-e in Elixir](https://raw.githubusercontent.com/devaction-labs/sefaz_nfe/main/assets/sefaz_nfe-banner.png)
+
 Elixir library for **SEFAZ communication** for NF-e (55), NFC-e (65), CT-e (57/67) and MDF-e (58): build, sign, authorize, consult, events, contingency, DistDFe.
 
 It does **not** calculate taxes. The ERP (or Nexus Pro) supplies every value; this library builds the XML from a map, signs it and talks to SEFAZ.
