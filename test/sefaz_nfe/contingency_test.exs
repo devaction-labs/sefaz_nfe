@@ -271,4 +271,62 @@ defmodule SefazNfe.ContingencyTest do
       assert {:error, {:unsupported_for_model, 65}} = SefazNfe.service_status(opts)
     end
   end
+
+  describe ":contingency on the receipt and the voiding" do
+    defp receipt(uf), do: Map.put(base(uf), :n_rec, "291000000000001")
+
+    defp void(uf) do
+      Map.merge(base(uf), %{
+        serie: 1,
+        n_ini: 1,
+        n_fim: 2,
+        justification: "Numeracao nao utilizada por falha",
+        tax_id: "12345678000195"
+      })
+    end
+
+    test "authorization_result routes to the SVC; absent is the origin" do
+      opts = Map.put(receipt("BA"), :contingency, :svc_rs)
+      assert {:ok, _} = SefazNfe.authorization_result(opts)
+      assert_receive {:posted, svc, _body, _opts}
+      assert svc == url(:svc_rs, :nfe_ret_autorizacao)
+
+      assert {:ok, _} = SefazNfe.authorization_result(receipt("BA"))
+      assert_receive {:posted, origin, _body, _opts}
+      assert origin == url("BA", :nfe_ret_autorizacao)
+      refute svc == origin
+    end
+
+    test "authorization_result refuses the wrong SVC for the UF" do
+      opts = Map.put(receipt("BA"), :contingency, :svc_an)
+
+      assert {:error, {:wrong_contingency, "BA", :svc_rs}} = SefazNfe.authorization_result(opts)
+      refute_receive {:posted, _url, _body, _opts}
+    end
+
+    test "authorization_result refuses an unknown SVC and NFC-e" do
+      assert {:error, {:invalid_contingency, :scan}} =
+               SefazNfe.authorization_result(Map.put(receipt("BA"), :contingency, :scan))
+
+      opts = Map.merge(receipt("BA"), %{model: 65, contingency: :svc_rs})
+      assert {:error, {:unsupported_for_model, 65}} = SefazNfe.authorization_result(opts)
+      refute_receive {:posted, _url, _body, _opts}
+    end
+
+    test "void_numbers routes to the SVC and refuses the wrong one" do
+      assert {:ok, _} = SefazNfe.void_numbers(Map.put(void("BA"), :contingency, :svc_rs))
+      assert_receive {:posted, svc, _body, _opts}
+      assert svc == url(:svc_rs, :nfe_inutilizacao)
+
+      assert {:ok, _} = SefazNfe.void_numbers(void("BA"))
+      assert_receive {:posted, origin, _body, _opts}
+      assert origin == url("BA", :nfe_inutilizacao)
+
+      assert {:error, {:wrong_contingency, "BA", :svc_rs}} =
+               SefazNfe.void_numbers(Map.put(void("BA"), :contingency, :svc_an))
+
+      assert {:error, {:unsupported_for_model, 65}} =
+               SefazNfe.void_numbers(Map.merge(void("BA"), %{model: 65, contingency: :svc_rs}))
+    end
+  end
 end
