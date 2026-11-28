@@ -75,6 +75,7 @@ defmodule SefazNfe.CTeEventsTest do
     x_nome: "MARIA DA SILVA",
     image: <<1, 2, 3, 4, 5>>
   }
+  @finished_hash Base.encode64(:crypto.hash(:sha, "kept elsewhere"))
   @failure %{dh_tentativa_entrega: "2026-09-07T09:30:00-03:00", tp_motivo: 1}
 
   # Every event of the module, as (name, xsd of its detEvento child, built XML).
@@ -111,6 +112,10 @@ defmodule SefazNfe.CTeEventsTest do
            dh_hash: "2026-09-07T09:31:00-03:00"
          })
        )},
+      {"delivery proof with a finished hash", "evCECTe_v4.00.xsd",
+       Events.delivery_proof(opts(Map.put(Map.delete(@delivery, :image), :hash, @finished_hash)))},
+      {"delivery failure with a finished hash", "evIECTe_v4.00.xsd",
+       Events.delivery_failure(opts(Map.put(@failure, :hash, @finished_hash)))},
       {"cancel delivery proof", "evCancCECTe_v4.00.xsd",
        Events.cancel_delivery_proof(opts(%{n_prot_ce: "329260000000042"}))},
       {"delivery failure", "evIECTe_v4.00.xsd", Events.delivery_failure(opts(@failure))},
@@ -219,6 +224,29 @@ defmodule SefazNfe.CTeEventsTest do
       assert hash == Base.encode64(:crypto.hash(:sha, @key <> Base.encode64(image)))
       assert String.length(hash) == 28
       assert byte_size(Base.decode64!(hash)) == 20
+    end
+
+    test "a finished :hash goes into the proof and the failure as it is" do
+      proof =
+        Events.delivery_proof(opts(Map.put(Map.delete(@delivery, :image), :hash, @finished_hash)))
+
+      assert proof =~ "<hashEntrega>#{@finished_hash}</hashEntrega>"
+      assert proof =~ "<dhHashEntrega>2026-09-07T09:30:00-03:00</dhHashEntrega>"
+
+      failure = Events.delivery_failure(opts(Map.put(@failure, :hash, @finished_hash)))
+      assert failure =~ "<hashTentativaEntrega>#{@finished_hash}</hashTentativaEntrega>"
+
+      assert failure =~
+               "<dhHashTentativaEntrega>2026-09-07T09:30:00-03:00</dhHashTentativaEntrega>"
+    end
+
+    test "valid_hash?/1 is the XSD's 20-byte base64Binary" do
+      assert Events.valid_hash?(@finished_hash)
+      assert Events.valid_hash?(Events.delivery_hash(@key, "x"))
+      refute Events.valid_hash?(String.slice(@finished_hash, 0, 27))
+      refute Events.valid_hash?(Base.encode64(:crypto.hash(:sha256, "x")))
+      refute Events.valid_hash?(String.duplicate("!", 28))
+      refute Events.valid_hash?(nil)
     end
 
     test "depends on the key and on the image" do

@@ -1,6 +1,6 @@
 defmodule SefazNfe.Schema do
   @moduledoc """
-  Optional XSD validation against the official NF-e schemas.
+  Optional XSD validation against the official NF-e, CT-e and MDF-e schemas.
 
   Catching a malformed document locally is worth a round trip: SEFAZ answers
   `cStat` 225 with no indication of which element is wrong, while the validator
@@ -19,6 +19,43 @@ defmodule SefazNfe.Schema do
   megabytes, is owned by the RFB, and is versioned by NT rather than by this
   library (AD-004).
 
+  ## CT-e 4.00 and MDF-e 3.00 (bundled)
+
+  The CT-e and MDF-e schemas ship with the package, under `priv/schemas`, so a
+  host does not have to unpack anything for them:
+
+    * `cte_4.00`: *Pacote de Liberação* `PL_CTe_400_NT2026.005 RTC SN_1.00`
+      (CT-e portal, `dfe-portal.svrs.rs.gov.br/Cte/Documentos`): `cte_v4.00.xsd`,
+      `cteOS_v4.00.xsd`, `cteSimp_v4.00.xsd`, `eventoCTe_v4.00.xsd` and the rest;
+    * `mdfe_3.00`: `PL_MDFe_300b_NT012025_1.04` (`dfe-portal.svrs.rs.gov.br/Mdfe/Documentos`):
+      `mdfe_v3.00.xsd`, `eventoMDFe_v3.00.xsd` and the rest.
+
+  `validate/2` picks them by file name (`bundled?/1`), so the same call that
+  validates an NF-e validates a CT-e:
+
+      Schema.validate(cte_xml, "cte_v4.00.xsd")
+      Schema.validate(event_xml, "eventoCTe_v4.00.xsd")
+      Schema.validate(mdfe_xml, "mdfe_v3.00.xsd")
+
+  Validation stays off until `:schemas` is configured. To validate only the
+  bundled CT-e and MDF-e schemas, with no NF-e directory, configure `:bundled`:
+
+      config :sefaz_nfe, :schemas, :bundled
+
+  In that mode a schema the package does not ship (the NF-e's) is not checked
+  and returns `:ok`. `SefazNfe.CTe.authorize/1` and `SefazNfe.MDFe.authorize/1`
+  validate the document they are about to send whenever validation is enabled.
+  `validate_bundled/2` validates regardless of configuration.
+
+  The bundled schemas are checked with `xmllint` (libxml2), which must be on the
+  `PATH`: `:xmerl_xsd` cannot compile the CT-e package (it leaves the RTC
+  simple types derived from `TStringRTC` unresolved) and refuses a signed
+  document (`Reference URI="#CTe..."` is not an `anyURI` to it). `xmllint`
+  accepts both, so the signed document, `infCTeSupl` included, is what is
+  validated. Without `xmllint` the result is `{:error, {:schema, :xmllint_not_found}}`.
+  An invalid document is `{:error, {:schema, [line, ...]}}`, one line of
+  `xmllint` output per violation.
+
   ## Cost
 
   The schema is compiled on every call. Caching the compiled state looks
@@ -30,6 +67,23 @@ defmodule SefazNfe.Schema do
 
   @type reason :: {:schema, term()}
 
+  @bundled_dirs ["cte_4.00", "mdfe_3.00"]
+
+  # Entry points by file name. Each directory also holds the pieces they
+  # include, which are not entry points and are not listed.
+  @bundled for dir <- @bundled_dirs,
+               path <- Path.wildcard(Path.join([__DIR__, "../../priv/schemas", dir, "*.xsd"])),
+               name = Path.basename(path),
+               not String.starts_with?(name, ["xmldsig", "tipos", "DFeTipos"]),
+               not String.contains?(name, "TiposBasico"),
+               into: %{},
+               do: {name, dir}
+
+  for dir <- @bundled_dirs,
+      path <- Path.wildcard(Path.join([__DIR__, "../../priv/schemas", dir, "*.xsd"])) do
+    @external_resource path
+  end
+
   @doc """
   Validates `xml` against `schema` — a file name inside the configured
   directory, such as `nfe_v4.00.xsd`.
@@ -39,11 +93,36 @@ defmodule SefazNfe.Schema do
   """
   @spec validate(String.t(), String.t()) :: :ok | {:error, reason()}
   def validate(xml, schema) when is_binary(xml) and is_binary(schema) do
-    case Application.get_env(:sefaz_nfe, :schemas) do
-      nil -> :ok
-      directory -> validate(xml, schema, directory)
+    case {Application.get_env(:sefaz_nfe, :schemas), bundled?(schema)} do
+      {nil, _} -> :ok
+      {_, true} -> validate_bundled(xml, schema)
+      {:bundled, false} -> :ok
+      {directory, false} -> validate(xml, schema, directory)
     end
   end
+
+  @doc """
+  Validates against a CT-e or MDF-e schema shipped with the package
+  (`bundled?/1`), ignoring configuration. Needs `xmllint` on the `PATH`.
+  """
+  @spec validate_bundled(String.t(), String.t()) :: :ok | {:error, reason()}
+  def validate_bundled(xml, schema) when is_binary(xml) and is_binary(schema) do
+    case Map.fetch(@bundled, schema) do
+      {:ok, dir} ->
+        xmllint(xml, Path.join([Application.app_dir(:sefaz_nfe, "priv/schemas"), dir, schema]))
+
+      :error ->
+        {:error, {:schema, {:not_bundled, schema}}}
+    end
+  end
+
+  @doc "Whether `schema` is one of the CT-e or MDF-e schemas the package ships."
+  @spec bundled?(String.t()) :: boolean()
+  def bundled?(schema), do: Map.has_key?(@bundled, schema)
+
+  @doc "The bundled schema file names, sorted."
+  @spec bundled() :: [String.t()]
+  def bundled, do: @bundled |> Map.keys() |> Enum.sort()
 
   @doc "Validates against an explicit schema directory, ignoring configuration."
   @spec validate(String.t(), String.t(), String.t()) :: :ok | {:error, reason()}
@@ -78,6 +157,7 @@ defmodule SefazNfe.Schema do
   # kept in :persistent_term validates once and then reports every document as
   # "element not in schema" — a validator that silently stops validating.
   defp schema_state(schema, directory) do
+    directory = Path.expand(directory)
     path = Path.join(directory, schema)
 
     # xsdbase is what lets a schema resolve its own imports, which the NF-e
@@ -90,5 +170,33 @@ defmodule SefazNfe.Schema do
     end
   rescue
     error -> {:error, {:schema, {:unreadable, schema, Exception.message(error)}}}
+  end
+
+  defp xmllint(xml, xsd) do
+    case System.find_executable("xmllint") do
+      nil -> {:error, {:schema, :xmllint_not_found}}
+      exe -> run_xmllint(exe, xml, xsd)
+    end
+  end
+
+  defp run_xmllint(exe, xml, xsd) do
+    file = Path.join(System.tmp_dir!(), "sefaz_nfe_#{System.unique_integer([:positive])}.xml")
+    File.write!(file, xml)
+
+    try do
+      case System.cmd(exe, ["--noout", "--schema", xsd, file], stderr_to_stdout: true) do
+        {_output, 0} -> :ok
+        {output, _status} -> {:error, {:schema, violations(output, file)}}
+      end
+    after
+      File.rm(file)
+    end
+  end
+
+  defp violations(output, file) do
+    output
+    |> String.split("\n", trim: true)
+    |> Enum.map(&String.replace(&1, file, "document"))
+    |> Enum.reject(&String.ends_with?(&1, "fails to validate"))
   end
 end

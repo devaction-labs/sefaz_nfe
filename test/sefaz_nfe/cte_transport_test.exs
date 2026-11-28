@@ -635,6 +635,41 @@ defmodule SefazNfe.CTeTransportTest do
     end
   end
 
+  describe "authorize/1 with XSD validation on" do
+    @describetag skip: if(System.find_executable("xmllint"), do: false, else: "xmllint not found")
+
+    setup do
+      Application.put_env(:sefaz_nfe, :schemas, :bundled)
+      on_exit(fn -> Application.delete_env(:sefaz_nfe, :schemas) end)
+    end
+
+    test "a valid CT-e and CT-e OS go through", %{base: base} do
+      assert {:ok, _result} = CTe.authorize(Map.put(base, :cte, CTeMap.cte()))
+      assert_receive {:posted, _url, _envelope, _opts}
+
+      assert {:ok, _result} = CTe.authorize(Map.put(base, :cte, CTeMap.cte_os()))
+      assert_receive {:posted, _url, _envelope, _opts}
+    end
+
+    test "an invalid CT-e is a schema error and is never sent", %{base: base} do
+      %{xml: xml} = CTeWire.built(:cte)
+      broken = String.replace(xml, ~r|<nCT>\d+</nCT>|, "<nCT>x</nCT>")
+
+      assert {:error, {:schema, lines}} = CTe.authorize(Map.put(base, :xml, broken))
+      assert Enum.any?(lines, &(&1 =~ "nCT"))
+      refute_receive {:posted, _url, _envelope, _opts}
+    end
+
+    test "with validation off the same document is sent", %{base: base} do
+      Application.delete_env(:sefaz_nfe, :schemas)
+      %{xml: xml} = CTeWire.built(:cte)
+      broken = String.replace(xml, ~r|<nCT>\d+</nCT>|, "<nCT>x</nCT>")
+
+      CTe.authorize(Map.put(base, :xml, broken))
+      assert_receive {:posted, _url, _envelope, _opts}
+    end
+  end
+
   describe "delivery events (model 57)" do
     test "delivery_proof/1 sends 110180 with the computed hash", %{event: event} do
       reply_event()
@@ -671,6 +706,81 @@ defmodule SefazNfe.CTeTransportTest do
 
       assert String.length(expected) == 28
       assert result.status == :authorized
+    end
+
+    test "delivery_proof/1 and delivery_failure/1 take a finished :hash instead of :image",
+         %{event: event} do
+      reply_event()
+      hash = Base.encode64(:crypto.hash(:sha, "computed by the host"))
+
+      proof =
+        Map.merge(event, %{
+          n_prot: "129260000000001",
+          dh_entrega: "2026-09-07T09:30:00-03:00",
+          n_doc: "1234567",
+          x_nome: "MARIA DA SILVA",
+          hash: hash
+        })
+
+      assert {:ok, _result} = CTe.delivery_proof(proof)
+      assert_receive {:posted, _url, envelope, _opts}
+      assert CTeWire.sent_plain(envelope) =~ "<hashEntrega>#{hash}</hashEntrega>"
+
+      failure =
+        Map.merge(event, %{
+          n_prot: "129260000000001",
+          dh_tentativa_entrega: "2026-09-07T09:30:00-03:00",
+          tp_motivo: 1,
+          hash: hash
+        })
+
+      assert {:ok, _result} = CTe.delivery_failure(failure)
+      assert_receive {:posted, _url, envelope, _opts}
+
+      assert CTeWire.sent_plain(envelope) =~
+               "<hashTentativaEntrega>#{hash}</hashTentativaEntrega>"
+    end
+
+    test "the evidence is :image or :hash, never both, and the hash is checked", %{event: event} do
+      hash = Base.encode64(:crypto.hash(:sha, "x"))
+
+      proof =
+        Map.merge(event, %{
+          n_prot: "129260000000001",
+          dh_entrega: "2026-09-07T09:30:00-03:00",
+          n_doc: "12",
+          x_nome: "AB"
+        })
+
+      failure =
+        Map.merge(event, %{
+          n_prot: "129260000000001",
+          dh_tentativa_entrega: "2026-09-07T09:30:00-03:00",
+          tp_motivo: 1
+        })
+
+      both = %{image: "foto", hash: hash}
+
+      assert {:error, {:conflicting_keys, [:image, :hash]}} =
+               CTe.delivery_proof(Map.merge(proof, both))
+
+      assert {:error, {:conflicting_keys, [:image, :hash]}} =
+               CTe.delivery_failure(Map.merge(failure, both))
+
+      assert {:error, {:missing_keys, [:image]}} = CTe.delivery_proof(proof)
+
+      for bad <- [
+            "",
+            "short",
+            String.duplicate("A", 28),
+            Base.encode64(:crypto.hash(:sha256, "x")),
+            nil
+          ] do
+        assert {:error, :invalid_hash} = CTe.delivery_proof(Map.put(proof, :hash, bad))
+        assert {:error, :invalid_hash} = CTe.delivery_failure(Map.put(failure, :hash, bad))
+      end
+
+      refute_receive {:posted, _url, _envelope, _opts}
     end
 
     test "cancel_delivery_proof/1 sends 110181", %{event: event} do

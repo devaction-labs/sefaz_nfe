@@ -63,6 +63,7 @@ defmodule SefazNfe.CTe do
   alias SefazNfe.CTe.Supl
   alias SefazNfe.Endpoints
   alias SefazNfe.Result
+  alias SefazNfe.Schema
   alias SefazNfe.Signer
   alias SefazNfe.SOAP.Envelope
   alias SefazNfe.Telemetry
@@ -93,9 +94,11 @@ defmodule SefazNfe.CTe do
   The pipeline is validate, sign `infCte`, add `infCTeSupl` with `qrCodCTe`
   (`SefazNfe.CTe.Supl`), compress, POST, parse. `tpAmb` is checked against
   `:environment` before anything is sent. `tpEmis` routes as the moduledoc
-  describes. XSD validation of the CT-e is not done here: `SefazNfe.Schema`
-  holds one directory of NF-e schemas, and SEFAZ answers 215 with a schema
-  failure anyway.
+  describes. When `SefazNfe.Schema` validation is enabled (`config :sefaz_nfe,
+  :schemas, ...`), the document about to be sent (signed, `infCTeSupl`
+  included) is checked against the bundled `cte_v4.00.xsd` (`cteOS_v4.00.xsd`
+  for model 67) and a violation is `{:error, {:schema, [line, ...]}}`, before
+  the network. Off by default; it needs `xmllint` on the `PATH`.
 
   The result carries `:signed_xml` (what was sent, QR code included) and, once
   SEFAZ answered with a protocol the document may carry (see
@@ -118,6 +121,7 @@ defmodule SefazNfe.CTe do
          {:ok, url} <- emission_url(opts, model, service, XML.text(doc, "tpEmis")),
          {:ok, signed} <- Signer.sign(opts.xml, opts.cert, "infCte", root),
          {:ok, signed} <- Supl.put(signed, opts.uf, opts.environment),
+         :ok <- Schema.validate(signed, schema_for(model)),
          {:ok, envelope} <- Envelope.wrap(service, compress(signed)),
          {:ok, body} <- call(url, envelope, opts, service),
          {:ok, result} <- Result.parse(body) do
@@ -154,6 +158,9 @@ defmodule SefazNfe.CTe do
   defp model_from_mod(mod), do: {:error, {:unsupported_model, mod}}
 
   # The service a model sends through, and the element its signature goes in.
+  defp schema_for(57), do: "cte_v4.00.xsd"
+  defp schema_for(67), do: "cteOS_v4.00.xsd"
+
   defp send_service(57), do: {:cte_recepcao_sinc, "CTe"}
   defp send_service(67), do: {:cte_recepcao_os, "CTeOS"}
 
@@ -298,8 +305,9 @@ defmodule SefazNfe.CTe do
   Event 110180, the comprovante de entrega (model 57 only).
 
   Options: `:n_prot`, `:dh_entrega` (a `DateTime`, or ISO 8601 text with an
-  offset), `:n_doc` and `:x_nome` (who received it), `:image` (the proof's
-  bytes: a signature, a photo), plus the event keys of `cancel/1`; and
+  offset), `:n_doc` and `:x_nome` (who received it), plus the event keys of
+  `cancel/1`; exactly one of `:image` (the proof's bytes: a signature, a photo)
+  and `:hash` (the finished hash, see below); and
   optionally `:latitude` and `:longitude` (a float, or text in the XSD's six
   decimals), `:ch_nfes` (the NF-e keys delivered, for a normal service) and
   `:dh_hash`.
@@ -307,7 +315,11 @@ defmodule SefazNfe.CTe do
   `hashEntrega` is computed here from `:image`: base64 of the SHA-1 of the
   access key followed by the base64 of the image
   (`SefazNfe.CTe.Events.delivery_hash/2`). The image itself is not sent: it is
-  the author's to keep.
+  the author's to keep. With `:hash` the caller passes that value already
+  computed: 28 characters of Base64 of a 20-byte SHA-1 (anything else is
+  `{:error, :invalid_hash}`). `:image` and `:hash` together are
+  `{:error, {:conflicting_keys, [:image, :hash]}}`; neither is
+  `{:error, {:missing_keys, [:image]}}` for the proof.
   """
   @spec delivery_proof(map()) :: {:ok, Result.t()} | {:error, term()}
   def delivery_proof(opts) when is_map(opts),
@@ -315,10 +327,10 @@ defmodule SefazNfe.CTe do
 
   defp do_delivery_proof(opts) do
     with :ok <-
-           require_keys(opts, [:n_prot, :dh_entrega, :n_doc, :x_nome, :image | @event_keys]),
+           require_keys(opts, [:n_prot, :dh_entrega, :n_doc, :x_nome | @event_keys]),
          {:ok, 57} <- validate_cargo_event(opts),
          :ok <- validate_protocol(opts.n_prot),
-         :ok <- validate_image(opts.image) do
+         :ok <- validate_evidence(opts, true) do
       send_event(opts, &Events.delivery_proof/1, 57)
     end
   end
@@ -349,8 +361,9 @@ defmodule SefazNfe.CTe do
   encontrado, 2 recusa do recebedor, 3 endereco inexistente, 4 outros), plus the
   event keys of `cancel/1`; optionally `:n_tentativa`, `:x_just_motivo` (15 to
   256 characters, required with motivo 4), `:latitude`, `:longitude`, `:image`
-  (hashed into `hashTentativaEntrega` like the delivery proof's; without it the
-  hash group is left out, as the XSD allows), `:dh_hash` and `:ch_nfes`.
+  (hashed into `hashTentativaEntrega` like the delivery proof's) or `:hash` (the
+  finished hash, exclusive with `:image`, see `delivery_proof/1`); with neither,
+  the hash group is left out, as the XSD allows. Also `:dh_hash` and `:ch_nfes`.
   """
   @spec delivery_failure(map()) :: {:ok, Result.t()} | {:error, term()}
   def delivery_failure(opts) when is_map(opts),
@@ -360,6 +373,7 @@ defmodule SefazNfe.CTe do
     with :ok <- require_keys(opts, [:n_prot, :dh_tentativa_entrega, :tp_motivo | @event_keys]),
          {:ok, 57} <- validate_cargo_event(opts),
          :ok <- validate_protocol(opts.n_prot),
+         :ok <- validate_evidence(opts, false),
          :ok <- validate_motive(opts) do
       send_event(opts, &Events.delivery_failure/1, 57)
     end
@@ -525,6 +539,20 @@ defmodule SefazNfe.CTe do
   end
 
   defp validate_justification(_), do: {:error, :justification_too_short}
+
+  # The evidence is `:image` (hashed here) or `:hash` (already hashed), never
+  # both. Required for the proof, optional for the failure.
+  defp validate_evidence(%{image: _, hash: _}, _required?),
+    do: {:error, {:conflicting_keys, [:image, :hash]}}
+
+  defp validate_evidence(%{image: image}, _required?), do: validate_image(image)
+
+  defp validate_evidence(%{hash: hash}, _required?) do
+    if Events.valid_hash?(hash), do: :ok, else: {:error, :invalid_hash}
+  end
+
+  defp validate_evidence(_opts, true), do: {:error, {:missing_keys, [:image]}}
+  defp validate_evidence(_opts, false), do: :ok
 
   defp validate_image(image) when is_binary(image) and image != "", do: :ok
   defp validate_image(_), do: {:error, :invalid_image}

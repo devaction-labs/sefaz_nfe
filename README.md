@@ -4,7 +4,7 @@ Elixir library for **SEFAZ communication** for NF-e (55), NFC-e (65), CT-e (57/6
 
 It does **not** calculate taxes. The ERP (or Nexus Pro) supplies every value; this library builds the XML from a map, signs it and talks to SEFAZ.
 
-> Status: 0.4.3 (NF-e layout PL_010h_v1.03). CT-e 57/67 and MDF-e 58 transport, events and builder were added
+> Status: 0.5.0 (NF-e layout PL_010h_v1.03). CT-e 57/67 and MDF-e 58 transport, events and builder were added
 > (see below and the CHANGELOG): MDF-e ran its whole lifecycle in homologação
 > (authorize 100, condutor, encerramento 135, consult 132); CT-e reached SEFAZ
 > validation (203, emitter not credentialed), so a CT-e 100 is still unverified.
@@ -18,7 +18,7 @@ It does **not** calculate taxes. The ERP (or Nexus Pro) supplies every value; th
 > not be exercised in homologação; see the CHANGELOG.
 >
 > ```elixir
-> {:sefaz_nfe, "~> 0.4.3"}
+> {:sefaz_nfe, "~> 0.5.0"}
 > ```
 >
 > **Requires OTP 29.1 or later.** Earlier OTP 29 aborts the TLS handshake on
@@ -205,6 +205,16 @@ CT-e also has `consult/1`, `cancel/1`, `cce/1`, `delivery_proof/1`,
 `delivery_failure/1` and SVC-SP / SVC-RS contingency (`contingency:`).
 `SefazNfe.CTe.Proc` and `SefazNfe.Proc` assemble the processed documents. The
 tests that read the XSDs use `SEFAZ_NFE_CTE_PL_PATH` and `SEFAZ_NFE_MDFE_PL_PATH`.
+
+`delivery_proof/1` and `delivery_failure/1` hash an `:image` (SHA-1 of the key plus
+the image's Base64, in Base64) or take the hash you already computed as `:hash`
+(28 characters), never both.
+
+The CT-e 4.00 and MDF-e 3.00 schemas ship in `priv/schemas`. With
+`config :sefaz_nfe, :schemas, :bundled` (or any directory, as for the NF-e),
+`CTe.authorize/1` and `MDFe.authorize/1` validate the signed document before
+sending it, and `SefazNfe.Schema.validate/2` checks any of them by file name
+(`"cte_v4.00.xsd"`, `"eventoMDFe_v3.00.xsd"`, ...). `xmllint` must be on the `PATH`.
 
 ## What this is
 

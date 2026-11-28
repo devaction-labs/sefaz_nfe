@@ -74,7 +74,8 @@ defmodule SefazNfe.MDFe.Events do
   @doc """
   Event 110115, adding DF-e to a MDF-e in transit.
 
-  `:documents` is a non-empty list of `%{c_mun_descarga, x_mun_descarga, ch_nfe}`.
+  `:documents` is a non-empty list of `%{c_mun_descarga, x_mun_descarga, ch_nfe}`. NF-e only: the XSD's `infDoc` has
+  no `chCTe` (see `SefazNfe.MDFe.include_dfe/1`).
   """
   @spec include_dfe(map()) :: binary()
   def include_dfe(opts) do

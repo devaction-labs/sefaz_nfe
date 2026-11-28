@@ -258,6 +258,15 @@ defmodule SefazNfe do
   the result).
 
   The SOAP answer is in `:response_xml`; see `SefazNfe.Result`.
+
+  ## `:contingency`
+
+  Optional, `:svc_an` or `:svc_rs`: collect the receipt from that SVC instead of
+  the origin, for a batch that `authorize/1` sent to it. Absent means the UF's
+  own authorizer, exactly as before. It must be the SVC that serves `:uf`, else
+  `{:error, {:wrong_contingency, uf, svc}}` naming the one that does; NFC-e has
+  no SVC (`{:error, {:unsupported_for_model, 65}}`). It is never inferred
+  (AD-005).
   """
   @spec authorization_result(map()) :: {:ok, Result.t()} | {:error, term()}
   def authorization_result(opts) when is_map(opts),
@@ -268,7 +277,7 @@ defmodule SefazNfe do
          :ok <- validate_environment(opts.environment),
          :ok <- validate_signed_xml(opts),
          {:ok, model} <- model(opts),
-         {:ok, url} <- Endpoints.url(opts.uf, opts.environment, :nfe_ret_autorizacao, model),
+         {:ok, url} <- route(opts, :nfe_ret_autorizacao, model),
          message = Envelope.authorization_result(opts.n_rec, Envelope.tp_amb(opts.environment)),
          {:ok, envelope} <- Envelope.wrap(:nfe_ret_autorizacao, message),
          {:ok, body} <- call(url, envelope, opts, :nfe_ret_autorizacao),
@@ -679,6 +688,9 @@ defmodule SefazNfe do
 
   The result carries `:signed_xml` (the `inutNFe` sent) and, on `cStat` 102,
   `:xml` holding the `procInutNFe` from `SefazNfe.Proc.void_proc/2`.
+
+  Inutilização is always done at the origin authorizer: SVC does not offer it,
+  so `:contingency` is ignored here.
   """
   @spec void_numbers(map()) :: {:ok, Result.t()} | {:error, term()}
   def void_numbers(opts) when is_map(opts),
