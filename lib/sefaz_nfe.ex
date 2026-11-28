@@ -689,9 +689,8 @@ defmodule SefazNfe do
   The result carries `:signed_xml` (the `inutNFe` sent) and, on `cStat` 102,
   `:xml` holding the `procInutNFe` from `SefazNfe.Proc.void_proc/2`.
 
-  Takes the optional `:contingency` (`:svc_an` or `:svc_rs`) with the same rules
-  as `consult_protocol/1`: the SVC must be the one that serves `:uf`, and NFC-e
-  has none (`{:error, {:unsupported_for_model, 65}}`).
+  Inutilização is always done at the origin authorizer: SVC does not offer it,
+  so `:contingency` is ignored here.
   """
   @spec void_numbers(map()) :: {:ok, Result.t()} | {:error, term()}
   def void_numbers(opts) when is_map(opts),
@@ -713,7 +712,7 @@ defmodule SefazNfe do
          :ok <- validate_tax_id(opts.tax_id),
          :ok <- validate_justification(opts.justification),
          {:ok, model} <- model(opts),
-         {:ok, url} <- route(opts, :nfe_inutilizacao, model),
+         {:ok, url} <- Endpoints.url(opts.uf, opts.environment, :nfe_inutilizacao, model),
          {:ok, uf_code} <- Endpoints.uf_code(opts.uf),
          message = Events.void_numbers(void_opts(opts, uf_code)),
          {:ok, signed} <- Signer.sign(message, opts.cert, "infInut", "inutNFe"),

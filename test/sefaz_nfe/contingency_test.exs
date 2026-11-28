@@ -313,20 +313,10 @@ defmodule SefazNfe.ContingencyTest do
       refute_receive {:posted, _url, _body, _opts}
     end
 
-    test "void_numbers routes to the SVC and refuses the wrong one" do
+    test "void_numbers always goes to the origin authorizer, SVC has no inutilização" do
       assert {:ok, _} = SefazNfe.void_numbers(Map.put(void("BA"), :contingency, :svc_rs))
-      assert_receive {:posted, svc, _body, _opts}
-      assert svc == url(:svc_rs, :nfe_inutilizacao)
-
-      assert {:ok, _} = SefazNfe.void_numbers(void("BA"))
       assert_receive {:posted, origin, _body, _opts}
       assert origin == url("BA", :nfe_inutilizacao)
-
-      assert {:error, {:wrong_contingency, "BA", :svc_rs}} =
-               SefazNfe.void_numbers(Map.put(void("BA"), :contingency, :svc_an))
-
-      assert {:error, {:unsupported_for_model, 65}} =
-               SefazNfe.void_numbers(Map.merge(void("BA"), %{model: 65, contingency: :svc_rs}))
     end
   end
 end

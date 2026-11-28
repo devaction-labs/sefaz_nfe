@@ -34,8 +34,6 @@
   SVC is collected from that SVC, with the validation and errors of
   `consult_protocol/1` (`{:wrong_contingency, uf, svc}`, `{:invalid_contingency, x}`,
   `{:unsupported_for_model, 65}`). Without it nothing changes. It was ignored.
-- `void_numbers/1` takes the same `:contingency`, since the SVC snapshot lists
-  `NFeInutilizacao4`. Without it nothing changes.
 
 ### Documented
 
