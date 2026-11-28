@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#14101f"/>
+      <stop offset="1" stop-color="#241640"/>
+    </linearGradient>
+    <linearGradient id="drop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b48ef0"/>
+      <stop offset="1" stop-color="#6e3fc4"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#ffffff" stroke-opacity="0.04"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect width="1200" height="630" fill="url(#grid)"/>
+  <circle cx="1030" cy="120" r="260" fill="#7c4dff" fill-opacity="0.10"/>
+  <circle cx="1120" cy="560" r="180" fill="#2dd4bf" fill-opacity="0.07"/>
+
+  <!-- elixir drop -->
+  <path d="M120 96 C 86 150, 64 196, 64 232 C 64 270, 90 298, 122 298 C 156 298, 180 272, 180 236 C 180 196, 150 160, 120 96 Z" fill="url(#drop)"/>
+  <path d="M104 170 C 92 200, 90 222, 96 244" stroke="#ffffff" stroke-opacity="0.45" stroke-width="6" fill="none" stroke-linecap="round"/>
+
+  <text x="210" y="210" font-family="Inter Tight" font-weight="700" font-size="92" fill="#ffffff">sefaz_nfe</text>
+  <text x="214" y="262" font-family="Inter Tight" font-weight="500" font-size="30" fill="#c9b8f2">Documentos fiscais eletrônicos com a SEFAZ, em Elixir</text>
+
+  <g font-family="Inter Tight" font-weight="600" font-size="24" fill="#e9e3ff">
+    <rect x="64" y="340" rx="10" width="96" height="44" fill="#ffffff" fill-opacity="0.08" stroke="#ffffff" stroke-opacity="0.15"/>
+    <text x="112" y="370" text-anchor="middle">NF-e</text>
+    <rect x="172" y="340" rx="10" width="116" height="44" fill="#ffffff" fill-opacity="0.08" stroke="#ffffff" stroke-opacity="0.15"/>
+    <text x="230" y="370" text-anchor="middle">NFC-e</text>
+    <rect x="300" y="340" rx="10" width="98" height="44" fill="#ffffff" fill-opacity="0.08" stroke="#ffffff" stroke-opacity="0.15"/>
+    <text x="349" y="370" text-anchor="middle">CT-e</text>
+    <rect x="410" y="340" rx="10" width="112" height="44" fill="#ffffff" fill-opacity="0.08" stroke="#ffffff" stroke-opacity="0.15"/>
+    <text x="466" y="370" text-anchor="middle">MDF-e</text>
+    <rect x="534" y="340" rx="10" width="96" height="44" fill="#ffffff" fill-opacity="0.08" stroke="#ffffff" stroke-opacity="0.15"/>
+    <text x="582" y="370" text-anchor="middle">DF-e</text>
+  </g>
+
+  <g font-family="Inter Tight" font-weight="500" font-size="22" fill="#a7f3d0">
+    <text x="64" y="436">● Contingência SVC-AN / SVC-RS</text>
+    <text x="420" y="436">● Validação XSD</text>
+    <text x="608" y="436">● Reforma tributária IBS · CBS · IS</text>
+  </g>
+
+  <rect x="64" y="486" rx="12" width="520" height="70" fill="#0b0814" stroke="#7c4dff" stroke-opacity="0.6"/>
+  <text x="90" y="530" font-family="JetBrainsMono Nerd Font" font-size="26" fill="#e2d9ff">{<tspan fill="#c792ea">:sefaz_nfe</tspan>, <tspan fill="#a7f3d0">"~&gt; 0.5"</tspan>}</text>
+
+  <text x="1136" y="530" text-anchor="end" font-family="Inter Tight" font-weight="600" font-size="24" fill="#c9b8f2">hex.pm/packages/sefaz_nfe</text>
+  <text x="1136" y="562" text-anchor="end" font-family="Inter Tight" font-weight="500" font-size="20" fill="#8f82b3">open source · Apache-2.0 · devaction-labs</text>
+</svg>
