@@ -27,6 +27,16 @@
 - `SefazNfe.Schema` resolves a relative schema directory against the working
   directory instead of failing with `:enoent`.
 
+### Fixed
+
+- `authorization_result/1` honours the optional `:contingency` (`:svc_an` or
+  `:svc_rs`): the receipt (`NFeRetAutorizacao4`) of an NF-e authorized through
+  SVC is collected from that SVC, with the validation and errors of
+  `consult_protocol/1` (`{:wrong_contingency, uf, svc}`, `{:invalid_contingency, x}`,
+  `{:unsupported_for_model, 65}`). Without it nothing changes. It was ignored.
+- `void_numbers/1` takes the same `:contingency`, since the SVC snapshot lists
+  `NFeInutilizacao4`. Without it nothing changes.
+
 ### Documented
 
 - MDF-e `include_dfe/1` (event 110115) is NF-e only: `evInclusaoDFeMDFe_v3.00.xsd`
