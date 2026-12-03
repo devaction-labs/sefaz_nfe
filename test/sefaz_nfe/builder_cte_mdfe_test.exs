@@ -553,6 +553,21 @@ defmodule SefazNfe.BuilderCteMdfeTest do
       assert parse!(:cte, xml).supl == %{qr_cod_cte: String.replace(qr, "&amp;", "&")}
     end
 
+    test "CT-e and MDF-e without the default namespace read as the one with it" do
+      {cte, _} = build!(:cte, CTeMap.cte())
+      {mdfe, _} = build!(:mdfe, MDFeMap.mdfe())
+
+      for {name, xml, ns} <- [
+            {:cte, cte, "http://www.portalfiscal.inf.br/cte"},
+            {:mdfe, mdfe, "http://www.portalfiscal.inf.br/mdfe"}
+          ] do
+        bare = String.replace(xml, ~s( xmlns="#{ns}"), "")
+
+        refute bare =~ "portalfiscal"
+        assert parse!(name, bare) == parse!(name, xml)
+      end
+    end
+
     test "a root of another document is :unexpected_root" do
       {cte, _} = build!(:cte, CTeMap.cte())
       {os, _} = build!(:cte_os, CTeMap.cte_os())
@@ -563,6 +578,8 @@ defmodule SefazNfe.BuilderCteMdfeTest do
       assert {:error, {:unexpected_root, "MDFe"}} = Builder.parse_cte(mdfe)
       assert {:error, {:unexpected_root, "CTe"}} = Builder.parse_mdfe(cte)
       assert {:error, {:unexpected_root, "CTe"}} = Builder.parse_nfe(cte)
+      assert {:error, {:unexpected_root, "CTe"}} = Builder.parse_cte_os(~s(<CTe/>))
+      assert {:error, {:unexpected_root, "other"}} = Builder.parse_mdfe(~s(<other/>))
     end
 
     test "a modal this library has no layout for is :unsupported_modal, or kept when not strict" do

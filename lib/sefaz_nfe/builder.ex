@@ -235,6 +235,11 @@ defmodule SefazNfe.Builder do
   malformed document or a root that is neither `NFe` nor `nfeProc`
   (`{:unexpected_root, name}`) is an error too.
 
+  A document stored without the default namespace (`<nfeProc><NFe>...`, as some
+  ERPs keep the authorised XML) is accepted: a root of the layout with no
+  namespace, or `xmlns=""`, is read as the NF-e namespace. A root in another
+  namespace is still refused.
+
   ## Options
 
     * `:strict` - `false` keeps what the layout does not know under
