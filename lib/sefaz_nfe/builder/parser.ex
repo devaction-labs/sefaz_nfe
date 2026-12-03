@@ -44,7 +44,7 @@ defmodule SefazNfe.Builder.Parser do
 
     with :ok <- check_options(ctx),
          {:ok, doc} <- XML.parse(xml) do
-      document(doc, ctx)
+      doc |> adopt_namespace(ctx) |> document(ctx)
     end
   end
 
@@ -55,6 +55,20 @@ defmodule SefazNfe.Builder.Parser do
   defp check_options(_ctx), do: :ok
 
   # The document -------------------------------------------------------------
+
+  # ERPs store the authorised XML without the default namespace. A document
+  # whose root is the layout's own, undeclared, reads as the layout's namespace.
+  defp adopt_namespace(doc, ctx) do
+    %{root: root, proc: proc} = ctx.document
+
+    case XML.qname(doc) do
+      {none, name} when none in [nil, ""] and name in [root, proc] ->
+        XML.adopt_namespace(doc, ctx.layout.namespace)
+
+      _other ->
+        doc
+    end
+  end
 
   defp document(doc, ctx) do
     namespace = ctx.layout.namespace

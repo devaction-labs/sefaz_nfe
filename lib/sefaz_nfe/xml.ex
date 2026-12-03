@@ -165,6 +165,38 @@ defmodule SefazNfe.XML do
   end
 
   @doc """
+  Gives every element of `element` that has no namespace the namespace `uri`.
+
+  Some ERPs store the authorised XML without the default namespace
+  (`<nfeProc><NFe>...`). Reading is by namespace, so the tree is rewritten as
+  if it had been declared. Elements that already carry a namespace (the
+  `Signature` of xmldsig and its children) are left untouched. An empty
+  namespace (`xmlns=""`) counts as none. The names come
+  from the tree itself, so no atom is created from the document.
+  """
+  @spec adopt_namespace(doc(), String.t()) :: doc()
+  def adopt_namespace(xml_element(content: content) = element, uri) when is_binary(uri) do
+    content = Enum.map(content, &adopt_child(&1, uri))
+    element = xml_element(element, content: content)
+
+    # `xmlns=""` comes out of `:xmerl` as the empty namespace.
+    case xml_element(element, :expanded_name) do
+      {:"", local} -> put_namespace(element, uri, local)
+      {_uri, _local} -> element
+      name -> put_namespace(element, uri, name)
+    end
+  end
+
+  defp put_namespace(element, uri, name) do
+    local = name |> Atom.to_string() |> String.split(":") |> List.last()
+    xml_element(element, expanded_name: {String.to_atom(uri), String.to_existing_atom(local)})
+  end
+
+  defp adopt_child(child, uri) do
+    if Record.is_record(child, :xmlElement), do: adopt_namespace(child, uri), else: child
+  end
+
+  @doc """
   The attributes of `element` as `{name, value}`, in document order, without
   namespace declarations (`xmlns`, `xmlns:p`).
   """

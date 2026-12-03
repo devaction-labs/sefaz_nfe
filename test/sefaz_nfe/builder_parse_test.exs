@@ -289,6 +289,49 @@ defmodule SefazNfe.BuilderParseTest do
              }
     end
 
+    test "an nfeProc without the default namespace reads as the one with it" do
+      xml = build!(simple())
+      {:ok, signed} = Signer.sign_nfe(xml, Fixtures.cert())
+      key = simple().id |> String.replace_prefix("NFe", "")
+      [_, digest] = Regex.run(~r{<DigestValue>([^<]+)</DigestValue>}, signed)
+
+      answer =
+        ~s(<retEnviNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><cStat>104</cStat>) <>
+          ~s(<protNFe versao="4.00"><infProt Id="ID135"><tpAmb>2</tpAmb><verAplic>SP_NFE_PL_009</verAplic>) <>
+          ~s(<chNFe>#{key}</chNFe><dhRecbto>2026-09-07T10:00:05-03:00</dhRecbto><nProt>135260000000001</nProt>) <>
+          ~s(<digVal>#{digest}</digVal><cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>) <>
+          ~s(</retEnviNFe>)
+
+      assert {:ok, proc} = Proc.nfe_proc(signed, answer)
+      bare = String.replace(proc, ~s( xmlns="http://www.portalfiscal.inf.br/nfe"), "")
+
+      refute bare =~ "portalfiscal"
+      assert bare =~ ~s(<Signature xmlns="http://www.w3.org/2000/09/xmldsig#")
+
+      parsed = parse!(bare)
+      assert parsed == parse!(proc)
+      assert parsed.signed?
+      assert parsed.protocol.n_prot == "135260000000001"
+
+      assert parse!(
+               String.replace(proc, ~s(xmlns="http://www.portalfiscal.inf.br/nfe"), ~s(xmlns=""))
+             ) ==
+               parsed
+    end
+
+    test "an NFe without the default namespace" do
+      xml = build!(simple())
+      bare = String.replace(xml, ~s( xmlns="http://www.portalfiscal.inf.br/nfe"), "")
+
+      refute bare =~ "portalfiscal"
+      assert parse!(bare) == parse!(xml)
+      assert parse!(bare).protocol == nil
+
+      assert parse!(
+               String.replace(xml, ~s(xmlns="http://www.portalfiscal.inf.br/nfe"), ~s(xmlns=""))
+             ) == parse!(xml)
+    end
+
     test "the supl of an NFC-e" do
       xml =
         String.replace(
@@ -320,7 +363,11 @@ defmodule SefazNfe.BuilderParseTest do
       assert Builder.parse_nfe("<other xmlns=\"http://www.portalfiscal.inf.br/nfe\"/>") ==
                {:error, {:unexpected_root, "other"}}
 
-      assert Builder.parse_nfe("<NFe/>") == {:error, {:unexpected_root, "NFe"}}
+      assert Builder.parse_nfe("<other/>") == {:error, {:unexpected_root, "other"}}
+
+      assert Builder.parse_nfe(~s(<NFe xmlns="http://example.test/other"/>)) ==
+               {:error, {:unexpected_root, "NFe"}}
+
       assert Builder.parse_nfe("not xml") == {:error, {:xml, :malformed}}
 
       assert Builder.parse_nfe(~s(<!DOCTYPE NFe [<!ENTITY x "y">]><NFe/>)) ==

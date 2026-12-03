@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `parse_nfe/2`, `parse_cte/2`, `parse_cte_os/2` and `parse_mdfe/2` accept XML
+  stored without the default namespace (`<nfeProc><NFe>...`, as some ERPs keep
+  the authorised document), also with an explicit `xmlns=""`: a root of the
+  layout (`NFe`/`nfeProc`, `CTe`/`cteProc`, ...) with no namespace is read as the
+  layout's namespace instead of `{:unexpected_root, name}` (#54). Elements that
+  carry their own namespace (the xmldsig `Signature`) are untouched; a root in
+  another namespace is still refused.
+
 ## 0.5.0
 
 ### Added
