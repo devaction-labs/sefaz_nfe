@@ -32,7 +32,7 @@ defmodule SefazNfe.RTCEventsTest do
       sent = IO.iodata_to_binary(body)
       send(:sefaz_nfe_rtc_events_test, {:posted, endpoint, sent})
 
-      [_, key] = Regex.run(~r{<chNFe>(\d+)</chNFe>}, sent)
+      [_, key] = Regex.run(~r{<chNFe>([0-9A-Z]+)</chNFe>}, sent)
       [_, code] = Regex.run(~r{<tpEvento>(\d+)</tpEvento>}, sent)
 
       {:ok,
@@ -121,6 +121,17 @@ defmodule SefazNfe.RTCEventsTest do
 
       assert RTC.authorizer("110001", [{"tpEventoAut", "211122"}]) == :an
       assert RTC.authorizer("110001", [{"tpEventoAut", "112120"}]) == :svrs
+      assert RTC.authorizer("110001", [{"tpEventoAut", %{}, "211122"}]) == :an
+      assert RTC.authorizer("110001", [{"tpEventoAut", %{"a" => "b"}, "112120"}]) == :svrs
+    end
+
+    test "routing never raises on a malformed tpEventoAut" do
+      for bad <- [%{}, {1, 2}, self(), [1], 1.5, nil] do
+        assert RTC.authorizer("110001", [{"tpEventoAut", bad}]) == :svrs
+        assert RTC.authorizer("110001", [{"tpEventoAut", %{}, bad}]) == :svrs
+      end
+
+      assert RTC.authorizer("110001", [:nope, "x", {1}]) == :svrs
     end
   end
 
@@ -135,6 +146,11 @@ defmodule SefazNfe.RTCEventsTest do
 
       assert xml ==
                ~s(<a>x &lt; y &amp; z</a><b k="2" nItem="3" z="1"><c>5</c><d>1.50</d></b>)
+    end
+
+    test "escapes the quote in attribute values" do
+      assert {:ok, ~s(<a k="x &quot;y&quot; &amp; &lt;z&gt;">t"q</a>)} =
+               RTC.detail_xml([{"a", %{"k" => ~s(x "y" & <z>)}, ~s(t"q)}])
     end
 
     test "refuses what could inject markup or is not text" do
@@ -285,6 +301,57 @@ defmodule SefazNfe.RTCEventsTest do
       refute sent =~ "<xObs>"
     end
 
+    test "the observation limit counts characters, not bytes", %{key: key} do
+      ok = String.duplicate("á", 128)
+      assert {:ok, _} = SefazNfe.customs_presentation(Map.put(base(key), :observation, ok))
+      assert_receive {:posted, _endpoint, sent}
+      assert sent =~ "<xObs>#{ok}</xObs>"
+
+      assert {:ok, _} =
+               SefazNfe.customs_presentation(
+                 Map.put(base(key), :observation, String.duplicate("á", 255))
+               )
+
+      long = String.duplicate("a", 256)
+
+      assert {:error, {:invalid_observation, ^long}} =
+               SefazNfe.customs_presentation(Map.put(base(key), :observation, long))
+    end
+
+    test "the access key may carry an alphanumeric CNPJ in the issuer segment", %{key: key} do
+      alnum = binary_part(key, 0, 6) <> "AB12CD34EF56" <> binary_part(key, 18, 26)
+      assert byte_size(alnum) == 44
+      assert {:ok, _} = SefazNfe.customs_clearance(Map.put(base(key), :ch_nfe, alnum))
+      assert_receive {:posted, _endpoint, sent}
+      assert sent =~ "<chNFe>#{alnum}</chNFe>"
+
+      for bad <- [
+            binary_part(key, 0, 6) <> "ab12cd34ef56" <> binary_part(key, 18, 26),
+            "A" <> binary_part(key, 1, 43),
+            binary_part(key, 0, 43) <> "X"
+          ] do
+        assert {:error, :invalid_ch_nfe} =
+                 SefazNfe.customs_clearance(Map.put(base(key), :ch_nfe, bad))
+      end
+    end
+
+    test "a malformed tpEventoAut is a detail error, not a crash", %{key: key} do
+      for bad <- [%{}, {1, 2}, self()] do
+        opts = Map.put(base(key), :detail, [{"tpEventoAut", bad}])
+        assert {:error, {:invalid_detail, _}} = SefazNfe.rtc_event("110001", opts)
+      end
+
+      refute_receive {:posted, _endpoint, _sent}
+    end
+
+    test "110001 with the 3-tuple tpEventoAut goes to the Ambiente Nacional", %{key: key} do
+      opts = Map.merge(base(key), %{tp_autor: 1, detail: [{"tpEventoAut", %{}, "211122"}]})
+      assert {:ok, _} = SefazNfe.rtc_event("110001", opts)
+      assert_receive {:posted, endpoint, sent}
+      assert endpoint == url("AN")
+      assert sent =~ "<cOrgao>91</cOrgao>"
+    end
+
     test "production uses the production endpoints", %{key: key} do
       opts = Map.put(base(key), :environment, :production)
       assert {:ok, _} = SefazNfe.customs_clearance(opts)
@@ -307,6 +374,18 @@ defmodule SefazNfe.RTCEventsTest do
                    items: [
                      %{n_item: 1, v_cred_cbs: "1.00"},
                      %{n_item: 1, v_cred_cbs: "2.00"}
+                   ]
+                 })
+               )
+
+      assert {:error, {:invalid_items, :duplicate_n_item}} =
+               SefazNfe.cbs_credit_for_returns(
+                 base(key)
+                 |> Map.merge(%{
+                   tp_autor: 2,
+                   items: [
+                     %{n_item: 1, v_cred_cbs: "1.00"},
+                     %{n_item: "1", v_cred_cbs: "2.00"}
                    ]
                  })
                )

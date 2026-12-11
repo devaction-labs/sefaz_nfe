@@ -2,6 +2,13 @@
 
 ## 0.6.0
 
+### Fixed
+
+- RTC events: `nItem` uniqueness compares the written value (`1` and `"1"` repeat), `xObs` is
+  limited in characters, not bytes, the access key accepts an alphanumeric CNPJ, 110001
+  routing reads both node forms of `tpEventoAut` and never raises on a malformed one, and
+  `"` is escaped in attribute values.
+
 ### Changed
 
 - The NF-e layout is regenerated from **PL_010i_v1.02** (NT 2025.002-RTC v1.61;

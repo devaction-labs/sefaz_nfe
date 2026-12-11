@@ -113,14 +113,30 @@ defmodule SefazNfe.Events.RTC do
   """
   @spec authorizer(String.t(), [node_()]) :: :an | :svrs
   def authorizer("110001", detail) do
-    case List.keyfind(detail, "tpEventoAut", 0) do
-      {"tpEventoAut", value} -> authorizer(to_string(value), [])
-      _ -> :svrs
+    case aut_event(detail) do
+      code when is_binary(code) -> authorizer(code, [])
+      nil -> :svrs
     end
   end
 
   def authorizer(code, _detail) when code in @an_events, do: :an
   def authorizer(_code, _detail), do: :svrs
+
+  # The `tpEventoAut` of a node list (either node form), as text; `nil` when absent
+  # or not text. Never raises: validation of the detail reports what is malformed.
+  defp aut_event(detail) when is_list(detail) do
+    Enum.find_value(detail, fn
+      {"tpEventoAut", value} -> aut_text(value)
+      {"tpEventoAut", attrs, value} when is_map(attrs) -> aut_text(value)
+      _ -> nil
+    end)
+  end
+
+  defp aut_event(_detail), do: nil
+
+  defp aut_text(value) when is_binary(value), do: value
+  defp aut_text(value) when is_integer(value), do: Integer.to_string(value)
+  defp aut_text(_value), do: nil
 
   @doc """
   Checks `tp_autor` against what the schema of `spec` allows and returns it as
@@ -158,7 +174,7 @@ defmodule SefazNfe.Events.RTC do
 
     attributes =
       for {name, value} <- Enum.sort(attrs) do
-        [" ", name!(name), ~s(="), escape(text!(value)), ~s(")]
+        [" ", name!(name), ~s(="), escape_attr(text!(value)), ~s(")]
       end
 
     body =
@@ -184,6 +200,8 @@ defmodule SefazNfe.Events.RTC do
   defp text!(value) when is_integer(value), do: Integer.to_string(value)
   defp text!(%{__struct__: Decimal} = value), do: Decimal.to_string(value, :normal)
   defp text!(value), do: throw({:invalid_detail, value})
+
+  defp escape_attr(text), do: text |> escape() |> String.replace("\"", "&quot;")
 
   defp escape(text) do
     text

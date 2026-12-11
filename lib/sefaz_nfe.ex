@@ -743,7 +743,7 @@ defmodule SefazNfe do
       length(nodes) != length(items) ->
         {:error, {:invalid_items, :n_item_and_v_cred_cbs}}
 
-      nodes |> Enum.uniq_by(&elem(&1, 1)) |> length() != length(nodes) ->
+      nodes |> Enum.uniq_by(&item_id(elem(&1, 1)["nItem"])) |> length() != length(nodes) ->
         {:error, {:invalid_items, :duplicate_n_item}}
 
       true ->
@@ -752,6 +752,10 @@ defmodule SefazNfe do
   end
 
   defp credit_nodes(_items), do: {:error, {:invalid_items, :expected_1_to_990}}
+
+  # `detail_xml/1` writes `1` and `"1"` the same way, so they are the same item.
+  defp item_id(n_item) when is_integer(n_item), do: Integer.to_string(n_item)
+  defp item_id(n_item), do: n_item
 
   defp acceptance_detail(opts) do
     case Map.fetch(opts, :accepted) do
@@ -773,7 +777,7 @@ defmodule SefazNfe do
     detail =
       case Map.get(opts, :observation) do
         nil -> []
-        text when is_binary(text) and byte_size(text) in 1..255 -> [{"xObs", text}]
+        text when is_binary(text) -> observation_nodes(text)
         other -> throw({:invalid_observation, other})
       end
 
@@ -782,10 +786,16 @@ defmodule SefazNfe do
     {:invalid_observation, other} -> {:error, {:invalid_observation, other}}
   end
 
+  defp observation_nodes(text) do
+    if String.length(text) in 1..255,
+      do: [{"xObs", text}],
+      else: throw({:invalid_observation, text})
+  end
+
   defp do_rtc_event(code, opts) do
     with :ok <- require_keys(opts, [:ch_nfe, :tax_id, :cert, :environment, :uf, :detail]),
          :ok <- validate_environment(opts.environment),
-         :ok <- validate_ch_nfe(opts.ch_nfe),
+         :ok <- validate_rtc_ch_nfe(opts.ch_nfe),
          :ok <- validate_tax_id(opts.tax_id),
          {:ok, 55} <- cce_model(opts.ch_nfe),
          {:ok, spec} <- RTC.fetch(code),
@@ -971,6 +981,15 @@ defmodule SefazNfe do
   end
 
   defp validate_ch_nfe(_), do: {:error, :invalid_ch_nfe}
+
+  # TChNFe of the event schemas: the issuer segment may carry an alphanumeric CNPJ.
+  defp validate_rtc_ch_nfe(ch) when is_binary(ch) and byte_size(ch) == 44 do
+    if String.match?(ch, ~r/\A\d{6}[0-9A-Z]{12}\d{26}\z/),
+      do: :ok,
+      else: {:error, :invalid_ch_nfe}
+  end
+
+  defp validate_rtc_ch_nfe(_), do: {:error, :invalid_ch_nfe}
 
   defp validate_tax_id(id) when is_binary(id) and byte_size(id) == 11 do
     if String.match?(id, ~r/^\d{11}$/), do: :ok, else: {:error, :invalid_tax_id}
