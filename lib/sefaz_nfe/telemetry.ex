@@ -9,8 +9,10 @@ defmodule SefazNfe.Telemetry do
 
   One span around every public operation of `SefazNfe`: `:authorize`,
   `:authorization_result`, `:service_status`, `:consult_protocol`, `:cancel`,
-  `:cce`, `:manifest`, `:void_numbers`, `:dist_dfe`, `:consult_taxpayer` and
-  `:epec`; `SefazNfe.CTe` adds `:cte_authorize`, `:cte_consult`,
+  `:cce`, `:manifest`, `:void_numbers`, `:dist_dfe`, `:consult_taxpayer`, `:epec` and
+  `:rtc_event` (the RTC events of NT 2026.011: `SefazNfe.rtc_event/2` and the four named
+  ones, `cbs_credit_for_returns/1`, `debit_note_acceptance/1`, `customs_presentation/1`
+  and `customs_clearance/1`); `SefazNfe.CTe` adds `:cte_authorize`, `:cte_consult`,
   `:cte_service_status`, `:cte_cancel`, `:cte_cce`, `:cte_delivery_proof`,
   `:cte_cancel_delivery_proof`, `:cte_delivery_failure` and
   `:cte_cancel_delivery_failure` (model 57, or 67), and `SefazNfe.MDFe` adds
@@ -31,7 +33,8 @@ defmodule SefazNfe.Telemetry do
 
     * `:operation` - atom, one of the names above;
     * `:uf` - `String.t() | nil`: the UF the call is about, upper case. `"AN"`
-      for what the Ambiente Nacional serves (`:dist_dfe`, `:manifest`, `:epec`).
+      for what the Ambiente Nacional serves (`:dist_dfe`, `:manifest`, `:epec`); for
+      `:rtc_event`, where the NT sends the event: `"AN"` (211122) or `"SVRS"` (the rest).
       `nil` when the caller gave none, or gave something that is not a UF;
     * `:environment` - `:production | :homologation | nil`;
     * `:model` - `55 | 65 | 57 | 67 | 58 | nil`: read from `<mod>` for `:authorize`, from the
@@ -131,6 +134,8 @@ defmodule SefazNfe.Telemetry do
   label by most reporters; use `tag_values:` to map it if that matters.
   """
 
+  alias SefazNfe.Events.RTC
+
   @events [
     [:sefaz_nfe, :operation, :start],
     [:sefaz_nfe, :operation, :stop],
@@ -210,6 +215,20 @@ defmodule SefazNfe.Telemetry do
 
   defp uf(operation, _opts) when operation in @an_operations, do: "AN"
 
+  # `SefazNfe.rtc_event/2`: where NT 2026.011 sends the event, not the author's UF.
+  defp uf(:rtc_event, opts) do
+    with code when is_binary(code) <- Map.get(opts, :rtc_code),
+         detail = Map.get(opts, :detail, []),
+         true <- is_list(detail) do
+      case RTC.authorizer(code, detail) do
+        :an -> "AN"
+        :svrs -> "SVRS"
+      end
+    else
+      _ -> nil
+    end
+  end
+
   defp uf(_operation, opts) do
     with uf when is_binary(uf) or is_atom(uf) <- Map.get(opts, :uf),
          uf = uf |> to_string() |> String.upcase(),
@@ -244,7 +263,7 @@ defmodule SefazNfe.Telemetry do
     end
   end
 
-  defp model(:manifest, _opts), do: 55
+  defp model(operation, _opts) when operation in [:manifest, :rtc_event], do: 55
 
   defp model(:cte_authorize, opts) do
     case cte_tag(opts, "mod", [:ide, :mod]) do
@@ -299,7 +318,7 @@ defmodule SefazNfe.Telemetry do
     end
   end
 
-  defp contingency(operation, _opts) when operation in [:dist_dfe, :manifest], do: nil
+  defp contingency(operation, _opts) when operation in [:dist_dfe, :manifest, :rtc_event], do: nil
 
   defp contingency(_operation, opts) do
     case Map.get(opts, :contingency) do

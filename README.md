@@ -6,7 +6,7 @@ Elixir library for **SEFAZ communication** for NF-e (55), NFC-e (65), CT-e (57/6
 
 It does **not** calculate taxes. The ERP (or Nexus Pro) supplies every value; this library builds the XML from a map, signs it and talks to SEFAZ.
 
-> Status: 0.5.1 (NF-e layout PL_010h_v1.03). CT-e 57/67 and MDF-e 58 transport, events and builder were added
+> Status: 0.6.0 (NF-e layout PL_010i_v1.02, NT 2025.002 v1.61). CT-e 57/67 and MDF-e 58 transport, events and builder were added
 > (see below and the CHANGELOG): MDF-e ran its whole lifecycle in homologação
 > (authorize 100, condutor, encerramento 135, consult 132); CT-e reached SEFAZ
 > validation (203, emitter not credentialed), so a CT-e 100 is still unverified.
@@ -20,7 +20,7 @@ It does **not** calculate taxes. The ERP (or Nexus Pro) supplies every value; th
 > not be exercised in homologação; see the CHANGELOG.
 >
 > ```elixir
-> {:sefaz_nfe, "~> 0.5.1"}
+> {:sefaz_nfe, "~> 0.6.0"}
 > ```
 >
 > **Requires OTP 29.1 or later.** Earlier OTP 29 aborts the TLS handshake on
@@ -36,7 +36,9 @@ It does **not** calculate taxes. The ERP (or Nexus Pro) supplies every value; th
 
 Public API is in `SefazNfe` (`authorize/1`, `authorization_result/1`, `service_status/1`,
 `dist_dfe/1`, `consult_protocol/1`, `consult_taxpayer/1`, `cancel/1`, `cce/1`,
-`epec/1`, `manifest/2`, `void_numbers/1`, `start_dist_dfe_poller/1`).
+`epec/1`, `manifest/2`, `void_numbers/1`, `start_dist_dfe_poller/1`, and the RTC events
+`rtc_event/2`, `cbs_credit_for_returns/1`, `debit_note_acceptance/1`,
+`customs_presentation/1` and `customs_clearance/1`).
 
 `authorize/1` routes by the document's `<mod>` (55 or 65) and `tpEmis`. NFC-e
 needs the QR code in `infNFeSupl`: `SefazNfe.NFCe.put_supl` builds it (3.00
@@ -176,11 +178,35 @@ every other value are passed through exactly as given (`Decimal` is accepted
 when the optional dependency is present, and is formatted but never rounded).
 
 The layout is data in `priv/layouts/nfe_4.00.etf`, generated from the official
-Pacote de Liberação `PL_010h_v1.03` (NT 2026.005, 2026.006 and 2026.008,
-published 13/11/2026 on the NF-e portal). To refresh it for a new PL, run
+Pacote de Liberação `PL_010i_v1.02` (NT 2025.002-RTC v1.61, on the NF-e portal;
+schema in production on 14/12/2026; it carries NT 2026.005, 2026.006 and 2026.008 of
+`PL_010h_v1.03`). To refresh it for a new PL, run
 `mix sefaz.gen_layout` against the PL's `NFe/` directory. Tests that read the PL
 XSDs use `SEFAZ_NFE_PL_PATH` (the `NFe/` directory of the unpacked PL) and skip
 without it.
+
+## RTC events (NT 2026.011)
+
+The events of the consumption-tax reform share one envelope, so they are data:
+`SefazNfe.Events.RTC` reads the registry (code, `descEvento`, allowed `tpAutor`) from the
+`detEvento` XSDs bundled under `priv/schemas/nfe_events_1.00`, and
+`SefazNfe.rtc_event/2` sends any of them from an ordered list of nodes with the XSD's
+element names. The four events of the first production batch (18/01/2027) have their own
+function: `cbs_credit_for_returns/1` (211122, Ambiente Nacional), `debit_note_acceptance/1`
+(211134), `customs_presentation/1` (412150) and `customs_clearance/1` (412154), the last
+three at the SVRS, as NT 2026.011 says. With `config :sefaz_nfe, :schemas, :bundled` the
+`detEvento` is validated (`xmllint`) before sending.
+
+```elixir
+SefazNfe.debit_note_acceptance(%{
+  ch_nfe: key, tax_id: cnpj, cert: cert, uf: "SP", environment: :production, accepted: true
+})
+
+SefazNfe.rtc_event("112110", %{
+  ch_nfe: key, tax_id: cnpj, cert: cert, uf: "SP", environment: :production,
+  tp_autor: 1, detail: [{"indQuitacao", "1"}]
+})
+```
 
 ## CT-e and MDF-e
 

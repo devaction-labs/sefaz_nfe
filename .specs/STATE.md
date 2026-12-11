@@ -226,6 +226,22 @@
 - **Date**: 2026-11-24
 - **Status**: active
 
+### AD-028
+- **Decision**: The NF-e layout follows the newest official PL: `priv/layouts/nfe_4.00.etf` is regenerated with `mix sefaz.gen_layout` from `PL_010i_v1.02` (NT 2025.002 v1.61). Fixtures move with the schema (`DFeReferenciado` as a list, `competApur` in `gTransfCred`); the RFB calculator ROC for the credit transfer is extended by hand with `competApur` and the gap is listed in `@differences`.
+- **Reason**: The schema is in production on 14/12/2026 and the layout is the single source the builder and parser walk (AD-024); a PL bump is a regeneration plus the tests that pin it (`SefazNfe.LayoutTest` SHA-256), not new code. Where the NT and the XSD disagree (header `gPagAntecipado` kept but forbidden by BC01-10, `vBCIBSCBS` optional in the NT and required in the XSD) the layout follows the XSD, which is what SEFAZ validates first.
+- **Trade-off**: The RFB calculators still write NT v1.36, so each PL bump widens `@differences` in the golden test; the recorded `roc-credit-reversal-transfer.xml`/`.validation.json` are from before `competApur` and are only refreshed by the next `scripts/conformance/rfb_calculator.sh` run.
+- **Scope**: `priv/layouts/nfe_4.00.etf`, `test/support/gateway_payload.ex`, `test/golden/rfb`
+- **Date**: 2026-12-11
+- **Status**: active
+
+### AD-029
+- **Decision**: RTC events (NT 2026.011) are data, not one function per event. `SefazNfe.Events.RTC` reads, at compile time, the code, `descEvento` and allowed `tpAutor` of every `e<code>_v1.00.xsd` bundled in `priv/schemas/nfe_events_1.00`; `SefazNfe.rtc_event/2` writes the envelope and the common head of `detEvento` and takes the event-specific part as an ordered node list with the XSD's names. The four events of the 18/01/2027 batch (211122, 211134, 412150, 412154) are thin typed functions over it. `detEvento` is validated against the bundled XSD with `xmllint` whenever schema validation is on.
+- **Reason**: The NT defines ~30 events with the same envelope and a different tail; the next batches (05/04/2027) would otherwise be 10 more hand-written XML builders to re-read against the XSD. The XSD already carries what is fixed per event (description, authors), and the schema check catches order and facet mistakes in the caller's node list before SEFAZ answers 215. Routing is per NT 2026.011 section 2.1: only 211122 is authorized by the Ambiente Nacional, the rest by the SVRS; 110001 follows `tpEventoAut`.
+- **Trade-off**: The generic call trusts the caller's node order unless validation is on (default off, as for every schema check); the typed functions cover only the first batch. The portal ships no envelope XSD in the Evento package, so only `detEvento` is validated. `cOrgao` of the envelope for SVRS events is the author's UF code by default (as for cancel and CC-e); this is not stated in the NT and is unverified against the SVRS (`:c_orgao` overrides it).
+- **Scope**: `SefazNfe.Events.RTC`, `SefazNfe.Events.rtc/1`, `SefazNfe.rtc_event/2`, `SefazNfe.Schema`, `priv/schemas/nfe_events_1.00`
+- **Date**: 2026-12-11
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: Phase 5 of `.specs/ROADMAP.md` (CT-e 57/67 and MDF-e 58, one package, AD-026)

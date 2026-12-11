@@ -1,5 +1,65 @@
 # Changelog
 
+## 0.6.0
+
+### Fixed
+
+- RTC events: `nItem` uniqueness compares the written value (`1` and `"1"` repeat), `xObs` is
+  limited in characters, not bytes, the access key accepts an alphanumeric CNPJ, 110001
+  routing reads both node forms of `tpEventoAut` and never raises on a malformed one, and
+  `"` is escaped in attribute values.
+
+### Changed
+
+- The NF-e layout is regenerated from **PL_010i_v1.02** (NT 2025.002-RTC v1.61;
+  the schema of v1.60 is in production on 14/12/2026, in homologação until
+  07/12/2026). No element of PL_010h_v1.03 is removed, so documents valid under it
+  stay valid, except where the schema now requires or restructures something:
+  - `det/DFeReferenciado` is a list (`maxOccurs` 99): `dfe_referenciado:` takes a
+    list of maps. A single map is `{:error, [{[:det, 0, :dfe_referenciado], :not_a_list}]}`.
+  - `det/imposto/IBSCBS/gTransfCred` requires `competApur` (`compet_apur:`, `"AAAA-MM"`).
+  - `gPagAntecipado` exists at the item (`det/gPagAntecipado/gRefNFe/refNFe`, VD01-VD03).
+    The header group (`ide/gPagAntecipado/refNFe`, BC01) is still in the XSD, but NT
+    2025.002 v1.61 says it must no longer be filled (rule BC01-10).
+  - `total/IBSCBSTot/vBCIBSCBS` is "facultativo" in the NT (W35), yet the XSD of
+    this PL still requires it, and so does the layout.
+
+### Added
+
+- Builder keys for what PL_010i_v1.02 adds: `emit/gIdentificacaoAdicional` and
+  `dest/gIdentificacaoAdicional` (`:cnpj_adicional` or `:cpf_adicional`),
+  `emit/gContranotaPR` (`:c_ind_op_cn`), `dest/cCIBObra`, `det/prod/nDPI`,
+  `det/prod/identProd` (`:tp_ident_prod`, `:c_ident_prod`, `:ind_automotor`),
+  `gRedBC` (`:v_red_bc_ibs`, `:v_red_bc_cbs`), `gCBS/indTransicao408`,
+  `gEstornoCred/dPerda`, `gCredPresOper/xDecPag`, `DFeReferenciado/indRefPerda`
+  and the new values `tpNFDebito` 09 and `indBemMovelUsado` 2 and 3.
+  `test/sefaz_nfe/builder_pl010i_test.exs` builds each group and validates it
+  against the PL_010i XSDs with `xmllint` (`SEFAZ_NFE_PL_PATH`).
+- RTC events of NT 2026.011 (`SefazNfe.rtc_event/2` and
+  `SefazNfe.Events.RTC`). `rtc_event(code, opts)` sends any event whose
+  `detEvento` XSD ships in `priv/schemas/nfe_events_1.00` (22 schemas: the 20 of
+  `PL_010i_v1.02/Evento` plus 110300 and 412140 of `PL_010h_v1.03/Evento`): the
+  library writes the envelope and the head of `detEvento` (`descEvento` as the XSD
+  enumerates it, `cOrgaoAutor`, `tpAutor` checked against the XSD, `verAplic`) and the
+  caller gives the rest as an ordered node list with the XSD's element names
+  (`detail: [{"indAceitacao", "1"}]`). The registry is read from the XSDs at compile time,
+  so a new event is a new XSD under `priv/schemas`, not new code. Routing follows
+  NT 2026.011 section 2.1: 211122 to the Ambiente Nacional (`cOrgao` 91), every other event
+  to the SVRS; 110001 follows the event it cancels (`tpEventoAut`).
+- The four events of the first production batch (18/01/2027, homologação 11/01/2027) as
+  functions: `cbs_credit_for_returns/1` (211122, `:items` with `:n_item` and
+  `:v_cred_cbs`), `debit_note_acceptance/1` (211134, `:accepted`),
+  `customs_presentation/1` (412150) and `customs_clearance/1` (412154), the last two with
+  an optional `:observation` (`xObs`). New `[:sefaz_nfe, :operation]` name `:rtc_event`,
+  with `uf` `"AN"` or `"SVRS"` (where the event goes). `SefazNfe.Events.rtc/1` builds the
+  event.
+- `Schema` bundles the event schemas (`nfe_events_1.00`); with validation on
+  (`:schemas`, including `:bundled`) the `detEvento` is validated with `xmllint`
+  before sending (`{:error, {:schema, [line, ...]}}`). The portal's package ships no
+  envelope schema, so the `detEvento` element is what is checked.
+- `test/sefaz_nfe/rtc_events_test.exs`: no socket, a stub transport; the four events and
+  a generic one are validated against the bundled XSDs.
+
 ## 0.5.1
 
 ### Fixed

@@ -774,7 +774,7 @@ defmodule SefazNfe.Layout.Generator do
   end
 
   # The portal's Pacote de Liberacao nests the NF-e schemas in `NFe/`
-  # (`PL_010h_v1.03/NFe/nfe_v4.00.xsd`); the package is what gets recorded.
+  # (`PL_010i_v1.02/NFe/nfe_v4.00.xsd`); the package is what gets recorded.
   defp pl_name(dir) do
     expanded = Path.expand(dir)
 

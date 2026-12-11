@@ -330,8 +330,9 @@ defmodule SefazNfe.GatewayPayload do
 
   defp referenced_document(nil), do: nil
 
+  # PL_010i: `DFeReferenciado` is a list (maxOccurs 99).
   defp referenced_document(d),
-    do: %{chave_acesso: d["access_key"], n_item: d["item_number"]}
+    do: [%{chave_acesso: d["access_key"], n_item: d["item_number"]}]
 
   # BRANCH. BuildNfeXml.php icms(): `csosn` present -> tagICMSSN, else tagICMS.
   @gateway_icms %{
