@@ -19,16 +19,22 @@ defmodule SefazNfe.Schema do
   megabytes, is owned by the RFB, and is versioned by NT rather than by this
   library (AD-004).
 
-  ## CT-e 4.00 and MDF-e 3.00 (bundled)
+  ## CT-e 4.00, MDF-e 3.00 and NF-e events (bundled)
 
-  The CT-e and MDF-e schemas ship with the package, under `priv/schemas`, so a
+  The CT-e, MDF-e and NF-e event schemas ship with the package, under `priv/schemas`, so a
   host does not have to unpack anything for them:
 
     * `cte_4.00`: *Pacote de Liberação* `PL_CTe_400_NT2026.005 RTC SN_1.00`
       (CT-e portal, `dfe-portal.svrs.rs.gov.br/Cte/Documentos`): `cte_v4.00.xsd`,
       `cteOS_v4.00.xsd`, `cteSimp_v4.00.xsd`, `eventoCTe_v4.00.xsd` and the rest;
     * `mdfe_3.00`: `PL_MDFe_300b_NT012025_1.04` (`dfe-portal.svrs.rs.gov.br/Mdfe/Documentos`):
-      `mdfe_v3.00.xsd`, `eventoMDFe_v3.00.xsd` and the rest.
+      `mdfe_v3.00.xsd`, `eventoMDFe_v3.00.xsd` and the rest;
+    * `nfe_events_1.00`: the `detEvento` schemas of the NF-e RTC events (NT 2026.011),
+      from `PL_010i_v1.02/Evento` (`e211122_v1.00.xsd`, `e211134_v1.00.xsd`,
+      `e412150_v1.00.xsd`, ... and `tiposBasico_v1.03.xsd`), plus `e110300` and `e412140`
+      from `PL_010h_v1.03/Evento` (they compile against the 010i `tiposBasico`). The
+      portal ships no envelope schema in that package, so the validated document is
+      the `detEvento` element (`SefazNfe.Events.RTC.validate/2`).
 
   `validate/2` picks them by file name (`bundled?/1`), so the same call that
   validates an NF-e validates a CT-e:
@@ -67,7 +73,7 @@ defmodule SefazNfe.Schema do
 
   @type reason :: {:schema, term()}
 
-  @bundled_dirs ["cte_4.00", "mdfe_3.00"]
+  @bundled_dirs ["cte_4.00", "mdfe_3.00", "nfe_events_1.00"]
 
   # Entry points by file name. Each directory also holds the pieces they
   # include, which are not entry points and are not listed.

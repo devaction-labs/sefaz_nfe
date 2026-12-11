@@ -106,6 +106,36 @@ defmodule SefazNfe.Events do
     event(@epec, "1.00", detail, Map.put(opts, :uf_code, 91))
   end
 
+  @doc """
+  An RTC event (NT 2026.011): the envelope and the common head of `detEvento`,
+  then `opts.detail_xml`, the specific part (`SefazNfe.Events.RTC.detail_xml/1`).
+
+  `opts.spec` is the event's `SefazNfe.Events.RTC.fetch/1` entry (its code and the
+  `descEvento` its XSD enumerates), `opts.c_orgao_autor` the author's UF code,
+  `opts.tp_autor_text` the validated `tpAutor` (`nil` for 110001, which has none),
+  `opts.ver_aplic` the author's application version, and `opts.uf_code` the
+  `cOrgao` of the envelope (91 for the Ambiente Nacional).
+  """
+  @spec rtc(map()) :: binary()
+  def rtc(opts) do
+    spec = opts.spec
+
+    tp_autor =
+      case opts.tp_autor_text do
+        nil -> ""
+        value -> ~s(<tpAutor>#{value}</tpAutor>)
+      end
+
+    detail =
+      ~s(<descEvento>#{escape(spec.description)}</descEvento>) <>
+        ~s(<cOrgaoAutor>#{opts.c_orgao_autor}</cOrgaoAutor>) <>
+        tp_autor <>
+        ~s(<verAplic>#{escape(opts.ver_aplic)}</verAplic>) <>
+        opts.detail_xml
+
+    event(spec.code, spec.version, detail, opts)
+  end
+
   defp dest_id({:cnpj, id}), do: ~s(<CNPJ>#{id}</CNPJ>)
   defp dest_id({:cpf, id}), do: ~s(<CPF>#{id}</CPF>)
   defp dest_id({:id_estrangeiro, id}), do: ~s(<idEstrangeiro>#{escape(id)}</idEstrangeiro>)

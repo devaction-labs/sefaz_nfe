@@ -15,6 +15,7 @@ defmodule SefazNfe do
   alias SefazNfe.Endpoints
   alias SefazNfe.EPEC
   alias SefazNfe.Events
+  alias SefazNfe.Events.RTC
   alias SefazNfe.NFCe
   alias SefazNfe.Proc
   alias SefazNfe.Result
@@ -627,6 +628,210 @@ defmodule SefazNfe do
     end
   end
 
+  @doc """
+  Sends an RTC event of NT 2026.011 (the consumption-tax reform) for an NF-e model
+  55, for any `code` whose XSD ships in `priv/schemas/nfe_events_1.00`
+  (`SefazNfe.Events.RTC.codes/0`).
+
+  Every such event shares the envelope and the head of `detEvento`; this call
+  writes them and puts `:detail`, the specific part, after them. `:detail` is an
+  ordered list of nodes with the XSD's element names (see `SefazNfe.Events.RTC`),
+  so a new event needs no library change:
+
+      SefazNfe.rtc_event("211134", %{
+        ch_nfe: key, tax_id: "00000000000191", cert: cert, uf: "SP",
+        environment: :production, tp_autor: 2, ver_aplic: "erp 1.0",
+        detail: [{"indAceitacao", "1"}]
+      })
+
+  Options:
+
+    * `:ch_nfe`, `:tax_id` (the author's CNPJ or CPF), `:cert`, `:environment`;
+    * `:uf` - the author's UF: it gives `cOrgaoAutor` (override it with
+      `:c_orgao_autor`, an IBGE code) and, for an event the SVRS authorizes, the
+      `cOrgao` of the envelope (override with `:c_orgao`). Required;
+    * `:tp_autor` - required unless the event has none (110001); checked against
+      the XSD's values;
+    * `:detail` - the specific part, `[]` when the event has none;
+    * `:ver_aplic` - the author's application version, 1 to 20 characters
+      (default `"sefaz_nfe-<version>"`); `:sequence` (default 1), `:timestamp`
+      and `:id_lote` as for the other events.
+
+  Routing follows NT 2026.011 section 2.1: 211122 goes to the Ambiente Nacional
+  (`cOrgao` 91), every other event to the SVRS; 110001 (cancelling an event)
+  follows the `tpEventoAut` it names. `:uf` therefore never selects the
+  endpoint. Results are those of the other events (`:signed_xml`, and `:xml`, the
+  `procEventoNFe`, once registered). NT 2026.011 recommends one event per request,
+  which is what this sends.
+
+  Refused before the network: a code with no schema (`{:unknown_rtc_event, code}`),
+  a model other than 55 (`{:unsupported_for_model, 65}`), a `tpAutor` the XSD does
+  not allow (`{:invalid_tp_autor, value, allowed}`), a malformed `:detail`
+  (`{:invalid_detail, term}`) and, when schema validation is enabled
+  (`SefazNfe.Schema`), a `detEvento` the XSD rejects (`{:schema, [line, ...]}`).
+  The business rules of the NT (who may author, whether the event is available yet,
+  one per note) are SEFAZ's to answer.
+  """
+  @spec rtc_event(String.t() | integer(), map()) :: {:ok, Result.t()} | {:error, term()}
+  def rtc_event(code, opts) when is_map(opts), do: rtc_span(code, opts, &{:ok, &1})
+
+  @doc """
+  Event 211122: request of CBS credit for goods received in return of sales before
+  January 2027 (art. 379 of LC 214/2025). Authorized by the Ambiente Nacional.
+
+  `:items` is a list of `%{n_item: n, v_cred_cbs: value}`, one per item of the NF-e
+  (`nItem` must not repeat; at most 990), the value being the PIS/COFINS that
+  affected that item. `:tp_autor` is 1 (emitter, for an entry NF-e) or 2
+  (recipient, for an exit NF-e). Other options and errors: `rtc_event/2`.
+  """
+  @spec cbs_credit_for_returns(map()) :: {:ok, Result.t()} | {:error, term()}
+  def cbs_credit_for_returns(opts) when is_map(opts),
+    do: rtc_span("211122", opts, &credit_items_detail/1)
+
+  @doc """
+  Event 211134: the supplier's (recipient of the debit note) acceptance of the
+  amounts a debit note of type 09 (return by partial refusal) put in its IBS/CBS
+  assessment. `:accepted` is `true` (`indAceitacao` 1) or `false` (0). The author is
+  always the recipient (`tpAutor` 2). Not cancellable: it substitutes. Other options
+  and errors: `rtc_event/2`.
+  """
+  @spec debit_note_acceptance(map()) :: {:ok, Result.t()} | {:error, term()}
+  def debit_note_acceptance(opts) when is_map(opts),
+    do: rtc_span("211134", opts, &acceptance_detail/1)
+
+  @doc """
+  Event 412150: presentation of goods for customs clearance in an incentivized area
+  (ZFM and ALC), authored by the Fisco (`tpAutor` 5) of AC, AM, AP, RO or RR, with
+  the optional observation `:observation` (`xObs`, 1 to 255 characters). One per
+  NF-e, even if cancelled. Other options and errors: `rtc_event/2`.
+  """
+  @spec customs_presentation(map()) :: {:ok, Result.t()} | {:error, term()}
+  def customs_presentation(opts) when is_map(opts),
+    do: rtc_span("412150", opts, &observation_detail/1)
+
+  @doc """
+  Event 412154: conclusion of customs clearance in an incentivized area, authored by
+  the Fisco (`tpAutor` 5), with the optional `:observation` (`xObs`). One per NF-e,
+  even if cancelled. Other options and errors: `rtc_event/2`.
+  """
+  @spec customs_clearance(map()) :: {:ok, Result.t()} | {:error, term()}
+  def customs_clearance(opts) when is_map(opts),
+    do: rtc_span("412154", opts, &observation_detail/1)
+
+  # `prepare` turns the typed options of the four named events into `:detail` and
+  # `:tp_autor`; the generic call passes them through.
+  defp rtc_span(code, opts, prepare) do
+    Telemetry.span(:rtc_event, Map.put(opts, :rtc_code, to_string(code)), fn opts ->
+      with {:ok, opts} <- prepare.(opts), do: do_rtc_event(to_string(code), opts)
+    end)
+  end
+
+  defp credit_items_detail(opts) do
+    with :ok <- require_keys(opts, [:items]),
+         {:ok, nodes} <- credit_nodes(opts.items) do
+      {:ok, Map.put(opts, :detail, nodes)}
+    end
+  end
+
+  defp credit_nodes(items) when is_list(items) and items != [] and length(items) <= 990 do
+    nodes =
+      for %{n_item: n_item, v_cred_cbs: value} <- items do
+        {"gCreditoCBS", %{"nItem" => n_item}, [{"vCredCBS", value}]}
+      end
+
+    cond do
+      length(nodes) != length(items) ->
+        {:error, {:invalid_items, :n_item_and_v_cred_cbs}}
+
+      nodes |> Enum.uniq_by(&elem(&1, 1)) |> length() != length(nodes) ->
+        {:error, {:invalid_items, :duplicate_n_item}}
+
+      true ->
+        {:ok, nodes}
+    end
+  end
+
+  defp credit_nodes(_items), do: {:error, {:invalid_items, :expected_1_to_990}}
+
+  defp acceptance_detail(opts) do
+    case Map.fetch(opts, :accepted) do
+      {:ok, accepted} when is_boolean(accepted) ->
+        {:ok,
+         opts
+         |> Map.put(:tp_autor, 2)
+         |> Map.put(:detail, [{"indAceitacao", if(accepted, do: "1", else: "0")}])}
+
+      {:ok, other} ->
+        {:error, {:invalid_accepted, other}}
+
+      :error ->
+        {:error, {:missing_keys, [:accepted]}}
+    end
+  end
+
+  defp observation_detail(opts) do
+    detail =
+      case Map.get(opts, :observation) do
+        nil -> []
+        text when is_binary(text) and byte_size(text) in 1..255 -> [{"xObs", text}]
+        other -> throw({:invalid_observation, other})
+      end
+
+    {:ok, opts |> Map.put(:tp_autor, 5) |> Map.put(:detail, detail)}
+  catch
+    {:invalid_observation, other} -> {:error, {:invalid_observation, other}}
+  end
+
+  defp do_rtc_event(code, opts) do
+    with :ok <- require_keys(opts, [:ch_nfe, :tax_id, :cert, :environment, :uf, :detail]),
+         :ok <- validate_environment(opts.environment),
+         :ok <- validate_ch_nfe(opts.ch_nfe),
+         :ok <- validate_tax_id(opts.tax_id),
+         {:ok, 55} <- cce_model(opts.ch_nfe),
+         {:ok, spec} <- RTC.fetch(code),
+         {:ok, tp_autor} <- RTC.tp_autor(spec, Map.get(opts, :tp_autor)),
+         {:ok, detail_xml} <- RTC.detail_xml(opts.detail),
+         {:ok, author_code} <- author_code(opts),
+         authorizer = RTC.authorizer(spec.code, opts.detail),
+         {:ok, c_orgao} <- envelope_code(authorizer, opts),
+         event =
+           %{
+             spec: spec,
+             tp_autor_text: tp_autor,
+             c_orgao_autor: author_code,
+             ver_aplic: ver_aplic(opts),
+             detail_xml: detail_xml,
+             ch_nfe: opts.ch_nfe,
+             tax_id: opts.tax_id,
+             uf_code: c_orgao,
+             tp_amb: Envelope.tp_amb(opts.environment),
+             sequence: Map.get(opts, :sequence, 1)
+           }
+           |> Map.merge(Map.take(opts, [:timestamp]))
+           |> Events.rtc(),
+         :ok <- RTC.validate(spec.code, event),
+         route_opts = rtc_route_opts(authorizer, opts),
+         {:ok, url} <- Endpoints.url(route_opts.uf, opts.environment, :nfe_recepcao_evento, 55) do
+      dispatch_event(url, event, route_opts)
+    end
+  end
+
+  defp author_code(%{c_orgao_autor: code}) when is_integer(code), do: {:ok, code}
+  defp author_code(opts), do: Endpoints.uf_code(opts.uf)
+
+  defp envelope_code(:an, _opts), do: {:ok, 91}
+  defp envelope_code(:svrs, %{c_orgao: code}) when is_integer(code), do: {:ok, code}
+  defp envelope_code(:svrs, opts), do: Endpoints.uf_code(opts.uf)
+
+  defp rtc_route_opts(:an, opts), do: an_opts(opts)
+  defp rtc_route_opts(:svrs, opts), do: opts |> Map.delete(:contingency) |> Map.put(:uf, "SVRS")
+
+  defp ver_aplic(opts) do
+    Map.get_lazy(opts, :ver_aplic, fn ->
+      "sefaz_nfe-" <> to_string(Application.spec(:sefaz_nfe, :vsn))
+    end)
+  end
+
   defp cce_model(ch_nfe) do
     case key_model(ch_nfe) do
       {:ok, 65} -> {:error, {:unsupported_for_model, 65}}
@@ -650,9 +855,14 @@ defmodule SefazNfe do
 
   defp send_event(opts, build, model) do
     with {:ok, url} <- route(opts, :nfe_recepcao_evento, model),
-         {:ok, uf_code} <- Endpoints.uf_code(opts.uf),
-         event = build.(event_opts(opts, uf_code)),
-         {:ok, signed} <- Signer.sign(event, opts.cert, "infEvento", "evento"),
+         {:ok, uf_code} <- Endpoints.uf_code(opts.uf) do
+      dispatch_event(url, build.(event_opts(opts, uf_code)), opts)
+    end
+  end
+
+  # Signs the `evento`, sends it through `NFeRecepcaoEvento4` and reads the answer.
+  defp dispatch_event(url, event, opts) do
+    with {:ok, signed} <- Signer.sign(event, opts.cert, "infEvento", "evento"),
          message = Envelope.send_event(signed, Map.get(opts, :id_lote, "1")),
          {:ok, envelope} <- Envelope.wrap(:nfe_recepcao_evento, message),
          {:ok, body} <- call(url, envelope, opts, :nfe_recepcao_evento),

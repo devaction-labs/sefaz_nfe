@@ -234,6 +234,14 @@
 - **Date**: 2026-12-11
 - **Status**: active
 
+### AD-029
+- **Decision**: RTC events (NT 2026.011) are data, not one function per event. `SefazNfe.Events.RTC` reads, at compile time, the code, `descEvento` and allowed `tpAutor` of every `e<code>_v1.00.xsd` bundled in `priv/schemas/nfe_events_1.00`; `SefazNfe.rtc_event/2` writes the envelope and the common head of `detEvento` and takes the event-specific part as an ordered node list with the XSD's names. The four events of the 18/01/2027 batch (211122, 211134, 412150, 412154) are thin typed functions over it. `detEvento` is validated against the bundled XSD with `xmllint` whenever schema validation is on.
+- **Reason**: The NT defines ~30 events with the same envelope and a different tail; the next batches (05/04/2027) would otherwise be 10 more hand-written XML builders to re-read against the XSD. The XSD already carries what is fixed per event (description, authors), and the schema check catches order and facet mistakes in the caller's node list before SEFAZ answers 215. Routing is per NT 2026.011 section 2.1: only 211122 is authorized by the Ambiente Nacional, the rest by the SVRS; 110001 follows `tpEventoAut`.
+- **Trade-off**: The generic call trusts the caller's node order unless validation is on (default off, as for every schema check); the typed functions cover only the first batch. The portal ships no envelope XSD in the Evento package, so only `detEvento` is validated. `cOrgao` of the envelope for SVRS events is the author's UF code by default (as for cancel and CC-e); this is not stated in the NT and is unverified against the SVRS (`:c_orgao` overrides it).
+- **Scope**: `SefazNfe.Events.RTC`, `SefazNfe.Events.rtc/1`, `SefazNfe.rtc_event/2`, `SefazNfe.Schema`, `priv/schemas/nfe_events_1.00`
+- **Date**: 2026-12-11
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: Phase 5 of `.specs/ROADMAP.md` (CT-e 57/67 and MDF-e 58, one package, AD-026)

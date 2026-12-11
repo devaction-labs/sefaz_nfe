@@ -28,6 +28,30 @@
   and the new values `tpNFDebito` 09 and `indBemMovelUsado` 2 and 3.
   `test/sefaz_nfe/builder_pl010i_test.exs` builds each group and validates it
   against the PL_010i XSDs with `xmllint` (`SEFAZ_NFE_PL_PATH`).
+- RTC events of NT 2026.011 (`SefazNfe.rtc_event/2` and
+  `SefazNfe.Events.RTC`). `rtc_event(code, opts)` sends any event whose
+  `detEvento` XSD ships in `priv/schemas/nfe_events_1.00` (22 schemas: the 20 of
+  `PL_010i_v1.02/Evento` plus 110300 and 412140 of `PL_010h_v1.03/Evento`): the
+  library writes the envelope and the head of `detEvento` (`descEvento` as the XSD
+  enumerates it, `cOrgaoAutor`, `tpAutor` checked against the XSD, `verAplic`) and the
+  caller gives the rest as an ordered node list with the XSD's element names
+  (`detail: [{"indAceitacao", "1"}]`). The registry is read from the XSDs at compile time,
+  so a new event is a new XSD under `priv/schemas`, not new code. Routing follows
+  NT 2026.011 section 2.1: 211122 to the Ambiente Nacional (`cOrgao` 91), every other event
+  to the SVRS; 110001 follows the event it cancels (`tpEventoAut`).
+- The four events of the first production batch (18/01/2027, homologação 11/01/2027) as
+  functions: `cbs_credit_for_returns/1` (211122, `:items` with `:n_item` and
+  `:v_cred_cbs`), `debit_note_acceptance/1` (211134, `:accepted`),
+  `customs_presentation/1` (412150) and `customs_clearance/1` (412154), the last two with
+  an optional `:observation` (`xObs`). New `[:sefaz_nfe, :operation]` name `:rtc_event`,
+  with `uf` `"AN"` or `"SVRS"` (where the event goes). `SefazNfe.Events.rtc/1` builds the
+  event.
+- `Schema` bundles the event schemas (`nfe_events_1.00`); with validation on
+  (`:schemas`, including `:bundled`) the `detEvento` is validated with `xmllint`
+  before sending (`{:error, {:schema, [line, ...]}}`). The portal's package ships no
+  envelope schema, so the `detEvento` element is what is checked.
+- `test/sefaz_nfe/rtc_events_test.exs`: no socket, a stub transport; the four events and
+  a generic one are validated against the bundled XSDs.
 
 ## 0.5.1
 
