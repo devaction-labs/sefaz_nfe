@@ -120,10 +120,10 @@ defmodule SefazNfe.BuilderGoldenTest do
     end
   end
 
-  # NFePHP's output is pinned to the gateway's V1.30 and is also valid against PL_010h_v1.03:
-  # 010h only adds (tpRegimeIBSCBS, cAtivSN, gTribSN, all optional), so both documents
+  # NFePHP's output is pinned to the gateway's V1.30 and is also valid against PL_010i_v1.02:
+  # 010h and 010i only add optional elements, so both documents
   # validate against it (asserted below, `== :ok`).
-  describe "both documents against PL_010h_v1.03 (xmllint)" do
+  describe "both documents against PL_010i_v1.02 (xmllint)" do
     @describetag skip: @skip_pl
 
     for name <- @names do

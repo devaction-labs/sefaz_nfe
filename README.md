@@ -6,7 +6,7 @@ Elixir library for **SEFAZ communication** for NF-e (55), NFC-e (65), CT-e (57/6
 
 It does **not** calculate taxes. The ERP (or Nexus Pro) supplies every value; this library builds the XML from a map, signs it and talks to SEFAZ.
 
-> Status: 0.5.1 (NF-e layout PL_010h_v1.03). CT-e 57/67 and MDF-e 58 transport, events and builder were added
+> Status: 0.6.0 (NF-e layout PL_010i_v1.02, NT 2025.002 v1.61). CT-e 57/67 and MDF-e 58 transport, events and builder were added
 > (see below and the CHANGELOG): MDF-e ran its whole lifecycle in homologação
 > (authorize 100, condutor, encerramento 135, consult 132); CT-e reached SEFAZ
 > validation (203, emitter not credentialed), so a CT-e 100 is still unverified.
@@ -20,7 +20,7 @@ It does **not** calculate taxes. The ERP (or Nexus Pro) supplies every value; th
 > not be exercised in homologação; see the CHANGELOG.
 >
 > ```elixir
-> {:sefaz_nfe, "~> 0.5.1"}
+> {:sefaz_nfe, "~> 0.6.0"}
 > ```
 >
 > **Requires OTP 29.1 or later.** Earlier OTP 29 aborts the TLS handshake on
@@ -176,8 +176,9 @@ every other value are passed through exactly as given (`Decimal` is accepted
 when the optional dependency is present, and is formatted but never rounded).
 
 The layout is data in `priv/layouts/nfe_4.00.etf`, generated from the official
-Pacote de Liberação `PL_010h_v1.03` (NT 2026.005, 2026.006 and 2026.008,
-published 13/11/2026 on the NF-e portal). To refresh it for a new PL, run
+Pacote de Liberação `PL_010i_v1.02` (NT 2025.002-RTC v1.61, on the NF-e portal;
+schema in production on 14/12/2026; it carries NT 2026.005, 2026.006 and 2026.008 of
+`PL_010h_v1.03`). To refresh it for a new PL, run
 `mix sefaz.gen_layout` against the PL's `NFe/` directory. Tests that read the PL
 XSDs use `SEFAZ_NFE_PL_PATH` (the `NFe/` directory of the unpacked PL) and skip
 without it.

@@ -17,7 +17,7 @@ defmodule SefazNfe.RFBCalculatorGoldenTest do
   `total/IBSCBSTot` are compared, canonicalised (C14N), with the calculator's.
 
   The calculators write the layout of NT v1.36, whose XSDs predate the official package
-  the library targets (PL_010h_v1.03, NT 2026.005/006/008): the calculator still writes
+  the library targets (PL_010i_v1.02, NT 2026.005/006/008): the calculator still writes
   `pISEspec`, the flat `gMono*` groups and no `pDevTrib`. What differs between the two is
   listed in `@differences` and `@not_buildable`, each asserted exactly, so that the day
   the calculator catches up the test says so.
@@ -44,7 +44,7 @@ defmodule SefazNfe.RFBCalculatorGoldenTest do
     "regular-is-ad-valorem-ad-rem" => [
       {"det[1]/imposto/IS", "<pISEspec>21.30</pISEspec>", "<adRemIS>21.30</adRemIS>",
        "IS ad rem rate: the calculator's XSDs (NT v1.36) predate the official PL and still " <>
-         "call it pISEspec; PL_010h_v1.03 has adRemIS (the calculator's result carries both)"}
+         "call it pISEspec; PL_010i_v1.02 has adRemIS (the calculator's result carries both)"}
     ],
     "roc-presumed-credit-zfm" => [
       {"det[1]/imposto/IBSCBS", "<gCredPresIBSZFM><tpCredPresIBSZFM>",
@@ -52,10 +52,17 @@ defmodule SefazNfe.RFBCalculatorGoldenTest do
        "calculator defect: xml/generate drops competApur (a String in the ROC, a gYearMonth " <>
          "in its XML model), so its own xml/validate rejects what it generated"}
     ],
+    "roc-credit-reversal-transfer" => [
+      {"det[2]/imposto/IBSCBS", "<gTransfCred><vIBS>",
+       "<gTransfCred><competApur>2027-03</competApur><vIBS>",
+       "competApur: required in gTransfCred by PL_010i_v1.02 (NT 2025.002 v1.60, UB106a); " <>
+         "the calculator's XSDs (NT v1.36) predate it. The ROC was extended by hand; the " <>
+         "recorded XML and verdict are from before"}
+    ],
     "roc-tax-refund-devtrib" => [
       {"det[1]/imposto/IBSCBS", "<gDevTrib><vDevTrib>0.10</vDevTrib></gDevTrib>",
        "<gDevTrib><pDevTrib>10.0000</pDevTrib><vDevTrib>0.10</vDevTrib></gDevTrib>",
-       "pDevTrib: in PL_010h_v1.03 and in the calculator's result, not in its older NT v1.36 XML"},
+       "pDevTrib: in PL_010i_v1.02 and in the calculator's result, not in its older NT v1.36 XML"},
       {"det[1]/imposto/IBSCBS", "<gDevTrib><vDevTrib>0.05</vDevTrib></gDevTrib>",
        "<gDevTrib><pDevTrib>10.0000</pDevTrib><vDevTrib>0.05</vDevTrib></gDevTrib>",
        "pDevTrib (as above)"},
@@ -68,7 +75,7 @@ defmodule SefazNfe.RFBCalculatorGoldenTest do
   # Scenarios whose numbers the official PL has no place for: the builder rejects them with
   # exactly the keys listed. gIBSCBSMono is a different tree in the two layouts: the
   # calculator's XSDs predate the official PL and write IBS and CBS side by side in
-  # gMonoPadrao/gMonoReten/gMonoRet/gMonoDif; PL_010h_v1.03 has gIBSMonoAdRem,
+  # gMonoPadrao/gMonoReten/gMonoRet/gMonoDif; PL_010i_v1.02 has gIBSMonoAdRem,
   # gIBSMonoAdValorem, ...
   @not_buildable %{
     "roc-monophase-retention" => ["g_mono_reten", "g_mono_ret"],
@@ -118,7 +125,7 @@ defmodule SefazNfe.RFBCalculatorGoldenTest do
     end
 
     for {name, keys} <- @not_buildable do
-      test "#{name} is rejected by the builder: PL_010h_v1.03 has no place for it" do
+      test "#{name} is rejected by the builder: PL_010i_v1.02 has no place for it" do
         name = unquote(name)
         keys = unquote(keys)
 
@@ -165,7 +172,7 @@ defmodule SefazNfe.RFBCalculatorGoldenTest do
     end
   end
 
-  describe "our whole document against PL_010h_v1.03 (xmllint)" do
+  describe "our whole document against PL_010i_v1.02 (xmllint)" do
     @describetag skip: @skip_pl
 
     for name <- @names, not Map.has_key?(@not_buildable, name) do
@@ -177,7 +184,7 @@ defmodule SefazNfe.RFBCalculatorGoldenTest do
     end
   end
 
-  # Simples Nacional (NT 2026.005, in PL_010h_v1.03 as `gTribSN`). The calculator generates
+  # Simples Nacional (NT 2026.005, in PL_010i_v1.02 as `gTribSN`). The calculator generates
   # no XML for it, so the result is written into our groups
   # (`RFB.build_simples/2`) and compared value by value. What does not map 1:1:
   #
@@ -267,7 +274,7 @@ defmodule SefazNfe.RFBCalculatorGoldenTest do
           assert sn_values(inf, ["total", "IBSCBSTot", "vBCIBSCBS"]) == [total["vBC"]]
         end
 
-        test "#{name}: the whole document validates against PL_010h_v1.03 (xmllint)" do
+        test "#{name}: the whole document validates against PL_010i_v1.02 (xmllint)" do
           name = unquote(name)
 
           if @have_pl do

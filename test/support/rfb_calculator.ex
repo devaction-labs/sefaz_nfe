@@ -18,7 +18,7 @@ defmodule SefazNfe.RFBCalculator do
   @dir Path.expand("../golden/rfb", __DIR__)
   @namespace "http://www.portalfiscal.inf.br/nfe"
 
-  # Not elements of PL_010h_v1.03: the free text the calculator adds for humans, and
+  # Not elements of PL_010i_v1.02: the free text the calculator adds for humans, and
   # `pISEspec`, which the calculator's older layout (NT v1.36) writes where the PL
   # has `adRemIS` (the result carries both; see `@differences` in the golden test).
   @dropped ["memoriaCalculo", "pISEspec"]

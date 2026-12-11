@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.6.0
+
+### Changed
+
+- The NF-e layout is regenerated from **PL_010i_v1.02** (NT 2025.002-RTC v1.61;
+  the schema of v1.60 is in production on 14/12/2026, in homologação until
+  07/12/2026). No element of PL_010h_v1.03 is removed, so documents valid under it
+  stay valid, except where the schema now requires or restructures something:
+  - `det/DFeReferenciado` is a list (`maxOccurs` 99): `dfe_referenciado:` takes a
+    list of maps. A single map is `{:error, [{[:det, 0, :dfe_referenciado], :not_a_list}]}`.
+  - `det/imposto/IBSCBS/gTransfCred` requires `competApur` (`compet_apur:`, `"AAAA-MM"`).
+  - `gPagAntecipado` exists at the item (`det/gPagAntecipado/gRefNFe/refNFe`, VD01-VD03).
+    The header group (`ide/gPagAntecipado/refNFe`, BC01) is still in the XSD, but NT
+    2025.002 v1.61 says it must no longer be filled (rule BC01-10).
+  - `total/IBSCBSTot/vBCIBSCBS` is "facultativo" in the NT (W35), yet the XSD of
+    this PL still requires it, and so does the layout.
+
+### Added
+
+- Builder keys for what PL_010i_v1.02 adds: `emit/gIdentificacaoAdicional` and
+  `dest/gIdentificacaoAdicional` (`:cnpj_adicional` or `:cpf_adicional`),
+  `emit/gContranotaPR` (`:c_ind_op_cn`), `dest/cCIBObra`, `det/prod/nDPI`,
+  `det/prod/identProd` (`:tp_ident_prod`, `:c_ident_prod`, `:ind_automotor`),
+  `gRedBC` (`:v_red_bc_ibs`, `:v_red_bc_cbs`), `gCBS/indTransicao408`,
+  `gEstornoCred/dPerda`, `gCredPresOper/xDecPag`, `DFeReferenciado/indRefPerda`
+  and the new values `tpNFDebito` 09 and `indBemMovelUsado` 2 and 3.
+  `test/sefaz_nfe/builder_pl010i_test.exs` builds each group and validates it
+  against the PL_010i XSDs with `xmllint` (`SEFAZ_NFE_PL_PATH`).
+
 ## 0.5.1
 
 ### Fixed

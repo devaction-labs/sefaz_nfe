@@ -226,6 +226,14 @@
 - **Date**: 2026-11-24
 - **Status**: active
 
+### AD-028
+- **Decision**: The NF-e layout follows the newest official PL: `priv/layouts/nfe_4.00.etf` is regenerated with `mix sefaz.gen_layout` from `PL_010i_v1.02` (NT 2025.002 v1.61). Fixtures move with the schema (`DFeReferenciado` as a list, `competApur` in `gTransfCred`); the RFB calculator ROC for the credit transfer is extended by hand with `competApur` and the gap is listed in `@differences`.
+- **Reason**: The schema is in production on 14/12/2026 and the layout is the single source the builder and parser walk (AD-024); a PL bump is a regeneration plus the tests that pin it (`SefazNfe.LayoutTest` SHA-256), not new code. Where the NT and the XSD disagree (header `gPagAntecipado` kept but forbidden by BC01-10, `vBCIBSCBS` optional in the NT and required in the XSD) the layout follows the XSD, which is what SEFAZ validates first.
+- **Trade-off**: The RFB calculators still write NT v1.36, so each PL bump widens `@differences` in the golden test; the recorded `roc-credit-reversal-transfer.xml`/`.validation.json` are from before `competApur` and are only refreshed by the next `scripts/conformance/rfb_calculator.sh` run.
+- **Scope**: `priv/layouts/nfe_4.00.etf`, `test/support/gateway_payload.ex`, `test/golden/rfb`
+- **Date**: 2026-12-11
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: Phase 5 of `.specs/ROADMAP.md` (CT-e 57/67 and MDF-e 58, one package, AD-026)

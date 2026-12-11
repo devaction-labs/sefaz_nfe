@@ -15,7 +15,7 @@ defmodule SefazNfe.LayoutTest do
   test "records where it came from" do
     layout = Layout.nfe()
 
-    assert layout.pl == "PL_010h_v1.03"
+    assert layout.pl == "PL_010i_v1.02"
     assert layout.generator == 1
     assert layout.root_type == "TNFe"
     assert layout.namespace == "http://www.portalfiscal.inf.br/nfe"
@@ -31,12 +31,12 @@ defmodule SefazNfe.LayoutTest do
     assert Enum.all?(layout.sources, &(&1.sha256 =~ ~r/\A[0-9a-f]{64}\z/))
   end
 
-  test "records the SHA-256 of the PL_010h_v1.03 sources (official portal, 13/11/2026)" do
+  test "records the SHA-256 of the PL_010i_v1.02 sources (official portal; NT 2025.002 v1.61)" do
     assert Map.new(Layout.nfe().sources, &{&1.file, &1.sha256}) == %{
              "DFeTiposBasicos_v1.00.xsd" =>
-               "22cc19e1bb09808ec475d0ad830303699cbf167d630e57023f7d7f1e7c2cb1cc",
+               "e7e675cf0be2842487ed2b50da946f1acc1d9a527d981b6e47bc3f761af3e851",
              "leiauteNFe_v4.00.xsd" =>
-               "f1bedcdf38e8f6536be2f1a3fb8fb5c27a23364f62a8f7dab0ff884635a000e6",
+               "920eaf722fb4bf1dc807ae23629cc6dca2829a5db46661f635392a1e32cd44ea",
              "nfe_v4.00.xsd" =>
                "adce3646c13ceb54922ec3142fc1dc45bd4fb839ac35ad583e86c733c07d27df",
              "tiposBasico_v4.00.xsd" =>
@@ -46,7 +46,7 @@ defmodule SefazNfe.LayoutTest do
            }
   end
 
-  test "the Simples Nacional elements of NT 2026.005 (PL_010h_v1.03) are optional and ordered" do
+  test "the Simples Nacional elements of NT 2026.005 (PL_010i_v1.02) are optional and ordered" do
     assert %{min: 0} = find!([:inf_nfe, :emit, :tp_regime_ibs_cbs])
     emit = tags(find!([:inf_nfe, :emit]))
 
