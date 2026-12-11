@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.1
+
+### Fixed
+
+- `void_numbers/1` refuses AC, BA and SP before any network call, for models 55 and 65 in
+  both environments: `{:error, {:service_discontinued, uf}}` (`uf` upcased). Those UFs shut
+  the inutilização webservice on 11/11/2026 (Ajustes SINIEF 40/2026 and 38/2026; NT 2023.002
+  v1.02, rule I01a), and a request got HTTP 404 or cStat 998 "Serviço Desativado".
+
+### Changed
+
+- `SefazNfe.CStat` documents 998 (Serviço Desativado) as a definitive `:rejected`. The
+  endpoint tables are unchanged: the AC, BA and SP inutilização URLs stay listed, but
+  `void_numbers/1` does not reach them.
+
 ## 0.6.0
 
 ### Fixed

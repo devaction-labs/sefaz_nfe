@@ -40,6 +40,10 @@ Public API is in `SefazNfe` (`authorize/1`, `authorization_result/1`, `service_s
 `rtc_event/2`, `cbs_credit_for_returns/1`, `debit_note_acceptance/1`,
 `customs_presentation/1` and `customs_clearance/1`).
 
+`void_numbers/1` (inutilização) no longer applies to AC, BA and SP (Ajustes SINIEF
+40/2026 and 38/2026; NT 2023.002 v1.02, I01a): for those UFs, models 55 and 65, it returns
+`{:error, {:service_discontinued, uf}}` without calling SEFAZ.
+
 `authorize/1` routes by the document's `<mod>` (55 or 65) and `tpEmis`. NFC-e
 needs the QR code in `infNFeSupl`: `SefazNfe.NFCe.put_supl` builds it (3.00
 on-line, or 2.00 with CSC). Contingency is explicit, never automatic: pass

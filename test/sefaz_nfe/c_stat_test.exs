@@ -21,6 +21,12 @@ defmodule SefazNfe.CStatTest do
     end
   end
 
+  test "998 (Serviço Desativado) is a definitive rejection, never retried" do
+    assert CStat.classify(998) == :rejected
+    assert CStat.classify(998, 55) == :rejected
+    assert CStat.classify(998, 65) == :rejected
+  end
+
   test "an unknown 1xx is rejected, not silently accepted" do
     assert CStat.classify(199) == :rejected
     assert CStat.classify(137) == :rejected

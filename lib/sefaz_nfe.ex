@@ -911,6 +911,12 @@ defmodule SefazNfe do
 
   Inutilização is always done at the origin authorizer: SVC does not offer it,
   so `:contingency` is ignored here.
+
+  Acre, Bahia and São Paulo discontinued the service (Ajustes SINIEF 40/2026 for
+  NF-e and 38/2026 for NFC-e; NT 2023.002 v1.02, rule I01a: shut on 11/11/2026,
+  test and production, answering HTTP 404 or cStat 998 "Serviço Desativado").
+  For `:uf` AC, BA or SP, models 55 and 65, in both environments, this returns
+  `{:error, {:service_discontinued, uf}}` (`uf` upcased) without any network call.
   """
   @spec void_numbers(map()) :: {:ok, Result.t()} | {:error, term()}
   def void_numbers(opts) when is_map(opts),
@@ -932,6 +938,7 @@ defmodule SefazNfe do
          :ok <- validate_tax_id(opts.tax_id),
          :ok <- validate_justification(opts.justification),
          {:ok, model} <- model(opts),
+         :ok <- reject_discontinued_void(opts.uf),
          {:ok, url} <- Endpoints.url(opts.uf, opts.environment, :nfe_inutilizacao, model),
          {:ok, uf_code} <- Endpoints.uf_code(opts.uf),
          message = Events.void_numbers(void_opts(opts, uf_code)),
@@ -953,6 +960,14 @@ defmodule SefazNfe do
       tp_amb: Envelope.tp_amb(opts.environment),
       model: Map.get(opts, :model, 55)
     })
+  end
+
+  # Inutilização no longer applies to AC, BA and SP (NT 2023.002 v1.02, I01a).
+  defp reject_discontinued_void(uf) do
+    case String.upcase(to_string(uf)) do
+      uf when uf in ["AC", "BA", "SP"] -> {:error, {:service_discontinued, uf}}
+      _ -> :ok
+    end
   end
 
   defp reject_an(uf, service) do

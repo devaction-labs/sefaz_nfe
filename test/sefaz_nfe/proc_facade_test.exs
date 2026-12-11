@@ -149,7 +149,7 @@ defmodule SefazNfe.ProcFacadeTest do
                justification: "Numeracao pulada por falha",
                tax_id: "00000000000191",
                cert: Fixtures.cert(),
-               uf: "SP",
+               uf: "RS",
                environment: :homologation
              })
 
@@ -180,7 +180,7 @@ defmodule SefazNfe.ProcFacadeTest do
                justification: "Numeracao pulada por falha",
                tax_id: "00000000000191",
                cert: Fixtures.cert(),
-               uf: "SP",
+               uf: "RS",
                environment: :homologation
              })
 
