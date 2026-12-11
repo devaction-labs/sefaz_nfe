@@ -250,7 +250,7 @@ defmodule SefazNfe.NFCeWiringTest do
 
     test "void_numbers follows :model, which is also the mod it voids" do
       opts =
-        Map.merge(base("SP"), %{
+        Map.merge(base("RS"), %{
           serie: 1,
           n_ini: 5,
           n_fim: 7,
@@ -261,13 +261,52 @@ defmodule SefazNfe.NFCeWiringTest do
 
       assert {:ok, _} = SefazNfe.void_numbers(opts)
       assert_receive {:posted, posted, body, _opts}
-      assert posted == url("SP", :nfe_inutilizacao, 65)
+      assert posted == url("RS", :nfe_inutilizacao, 65)
       assert body =~ "<mod>65</mod>"
+    end
+
+    for uf <- ~w(AC BA SP), model <- [55, 65], environment <- [:homologation, :production] do
+      test "void_numbers is refused for #{uf} model #{model} (#{environment}) without a call" do
+        opts =
+          Map.merge(base(unquote(uf)), %{
+            serie: 1,
+            n_ini: 5,
+            n_fim: 7,
+            justification: "Numeracao pulada por falha",
+            tax_id: "00000000000191",
+            model: unquote(model),
+            environment: unquote(environment)
+          })
+
+        assert {:error, {:service_discontinued, unquote(uf)}} = SefazNfe.void_numbers(opts)
+        refute_received {:posted, _endpoint, _body, _opts}
+      end
+    end
+
+    test "void_numbers refuses a lowercase uf and stays open for RS and PE" do
+      opts =
+        Map.merge(base("sp"), %{
+          serie: 1,
+          n_ini: 5,
+          n_fim: 7,
+          justification: "Numeracao pulada por falha",
+          tax_id: "00000000000191"
+        })
+
+      assert {:error, {:service_discontinued, "SP"}} = SefazNfe.void_numbers(opts)
+
+      for uf <- ~w(RS PE), model <- [55, 65] do
+        assert {:ok, _} =
+                 SefazNfe.void_numbers(opts |> Map.put(:uf, uf) |> Map.put(:model, model))
+
+        assert_receive {:posted, posted, _body, _opts}
+        assert posted == url(uf, :nfe_inutilizacao, model)
+      end
     end
 
     test "void_numbers stays on model 55 by default" do
       opts =
-        Map.merge(base("SP"), %{
+        Map.merge(base("RS"), %{
           serie: 1,
           n_ini: 5,
           n_fim: 7,
@@ -277,7 +316,7 @@ defmodule SefazNfe.NFCeWiringTest do
 
       assert {:ok, _} = SefazNfe.void_numbers(opts)
       assert_receive {:posted, posted, body, _opts}
-      assert posted == url("SP", :nfe_inutilizacao, 55)
+      assert posted == url("RS", :nfe_inutilizacao, 55)
       assert body =~ "<mod>55</mod>"
     end
 

@@ -242,6 +242,14 @@
 - **Date**: 2026-12-11
 - **Status**: active
 
+### AD-030
+- **Decision**: `SefazNfe.void_numbers/1` refuses AC, BA and SP before building or sending anything, with `{:error, {:service_discontinued, uf}}`, for models 55 and 65 and both environments. The endpoint tables keep the AC/BA/SP inutilização URLs.
+- **Reason**: Ajustes SINIEF 40/2026 (NF-e) and 38/2026 (NFC-e) take the Pedido de Inutilização out of those states, and NT 2023.002 v1.02 (I01a) shut the webservice on 11/11/2026 (HTTP 404 or cStat 998). A local refusal is clearer than a transport error and saves a signed request.
+- **Trade-off**: The list is hard-coded in the facade; the endpoint data has no notion of a disabled service, and the URLs stay for history and for `mix sefaz.endpoints`. The refusal runs inside the telemetry span like other validations, so `void_numbers` stop events carry the error.
+- **Scope**: `SefazNfe.void_numbers/1`, `SefazNfe.CStat` docs
+- **Date**: 2026-12-11
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: Phase 5 of `.specs/ROADMAP.md` (CT-e 57/67 and MDF-e 58, one package, AD-026)

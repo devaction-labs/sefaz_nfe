@@ -314,9 +314,9 @@ defmodule SefazNfe.ContingencyTest do
     end
 
     test "void_numbers always goes to the origin authorizer, SVC has no inutilização" do
-      assert {:ok, _} = SefazNfe.void_numbers(Map.put(void("BA"), :contingency, :svc_rs))
+      assert {:ok, _} = SefazNfe.void_numbers(Map.put(void("RS"), :contingency, :svc_rs))
       assert_receive {:posted, origin, _body, _opts}
-      assert origin == url("BA", :nfe_inutilizacao)
+      assert origin == url("RS", :nfe_inutilizacao)
     end
   end
 end
