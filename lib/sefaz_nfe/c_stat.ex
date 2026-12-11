@@ -23,8 +23,8 @@ defmodule SefazNfe.CStat do
   | `:retryable` | 108, 109 | service paused (momentarily / without forecast) |
   | | 656 | consumo indevido: wait at least 1 hour before asking again |
   | | 999 | uncatalogued error on SEFAZ's side |
-  | | 998 | "Serviço Desativado" (inutilização of AC, BA and SP since 11/11/2026): the service no longer exists, so sending again never helps |
-  | `:rejected` | every other code | 200..999 (minus the above) and any unknown 1xx: definitive, fix the document and send again |
+  | `:rejected` | 998 | "Serviço Desativado" (inutilização of AC, BA and SP since 11/11/2026): the service no longer exists, so sending again never helps |
+  | | every other code | 200..999 (minus the above) and any unknown 1xx: definitive, fix the document and send again |
 
   ## CT-e (models 57 and 67)
 
