@@ -13,6 +13,18 @@ defmodule SefazNfe.SOAP.HTTPC do
   cookies, connection limits. The profile is started by
   `SefazNfe.Application`.
 
+  ## One connection per call
+
+  Every request carries `Connection: close`. `:httpc` selects a keep-alive
+  session by `{host, port, scheme}` alone (`httpc_manager:select_session/5`);
+  the per-request `ssl:` options, and so the client certificate, are not part of
+  the key. Reusing a session would therefore send company B's request over a TLS
+  connection authenticated with company A's A1, and would queue concurrent calls
+  to one authorizer behind a single connection (`max_sessions` is 2). A request
+  marked `Connection: close` yields a session with `client_close = true`, which
+  the selection never picks, so each call opens its own connection and closes it.
+  The price is one TLS handshake per call, which buys the isolation.
+
   ## TLS
 
   SEFAZ requires the A1 as a client certificate and the peer is verified
@@ -148,8 +160,14 @@ defmodule SefazNfe.SOAP.HTTPC do
     end
   end
 
-  defp headers do
-    [{~c"accept", ~c"application/soap+xml"}, {~c"user-agent", ~c"sefaz_nfe"}]
+  @doc false
+  @spec headers() :: [{charlist(), charlist()}]
+  def headers do
+    [
+      {~c"accept", ~c"application/soap+xml"},
+      {~c"user-agent", ~c"sefaz_nfe"},
+      {~c"connection", ~c"close"}
+    ]
   end
 
   # A SOAP fault or an HTML error page can be large; the caller needs enough to
