@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.2
+
+### Fixed
+
+- The default `:httpc` transport no longer shares a TLS connection between client
+  certificates. `:httpc` picks a keep-alive session by host, port and scheme only, so a call
+  made with one company's A1 could travel on a session authenticated with another's, and
+  concurrent calls to one authorizer queued on at most two connections. Every request now
+  sends `Connection: close`: one connection per call, at the cost of a TLS handshake each.
+
 ## 0.6.1
 
 ### Fixed
